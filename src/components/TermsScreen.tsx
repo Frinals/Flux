@@ -13,6 +13,8 @@ interface TermsScreenProps {
 export default function TermsScreen({ onAccept, onClose, isModal = false }: TermsScreenProps) {
   const { profile } = useAuth();
   
+  const defaultText = "Добро пожаловать в Flux!\n\n1. Уважайте других пользователей и не спамьте.\n2. Запрещено распространение незаконного контента.\n3. Аккаунты нарушителей будут заблокированы.\n4. Мы используем сквозное шифрование для вашей безопасности.\n5. Вывод внутренней валюты невозможен.\n6. Администрация вправе вносить изменения в работу сервиса.";
+
   const [termsText, setTermsText] = useState('Загрузка...');
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -27,15 +29,25 @@ export default function TermsScreen({ onAccept, onClose, isModal = false }: Term
   // Загружаем текст правил из БД
   useEffect(() => {
     const fetchTerms = async () => {
-      const { data } = await supabase.from('app_settings').select('*').eq('key', 'terms_text').single();
-      if (data) {
-        setTermsText(data.value);
-        setEditValue(data.value);
-        if (data.updated_at) {
-          setLastUpdated(new Date(data.updated_at).toLocaleString('ru-RU', { 
-            day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
-          }));
+      try {
+        const { data, error } = await supabase.from('app_settings').select('*').eq('key', 'terms_text').maybeSingle();
+        
+        if (data && data.value) {
+          setTermsText(data.value);
+          setEditValue(data.value);
+          if (data.updated_at) {
+            setLastUpdated(new Date(data.updated_at).toLocaleString('ru-RU', { 
+              day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
+            }));
+          }
+        } else {
+          // ✅ Если в базе пусто или ошибка — ставим текст по умолчанию
+          setTermsText(defaultText);
+          setEditValue(defaultText);
         }
+      } catch (err) {
+        setTermsText(defaultText);
+        setEditValue(defaultText);
       }
     };
     fetchTerms();
@@ -45,11 +57,15 @@ export default function TermsScreen({ onAccept, onClose, isModal = false }: Term
   const handleSave = async () => {
     setIsSaving(true);
     const now = new Date().toISOString();
-    await supabase.from('app_settings').update({ value: editValue, updated_at: now }).eq('key', 'terms_text');
-    setTermsText(editValue);
-    setLastUpdated(new Date(now).toLocaleString('ru-RU', { 
-      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
-    }));
+    try {
+      await supabase.from('app_settings').update({ value: editValue, updated_at: now }).eq('key', 'terms_text');
+      setTermsText(editValue);
+      setLastUpdated(new Date(now).toLocaleString('ru-RU', { 
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
+      }));
+    } catch (err) {
+      alert('Ошибка сохранения правил');
+    }
     setIsEditing(false);
     setIsSaving(false);
   };
