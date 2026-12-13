@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { XIcon, VerifiedIcon, ChatIcon, UserIcon, PlusIcon, LockIcon } from '@/components/Icons';
+import { XIcon, VerifiedIcon, ChatIcon, UserIcon, PlusIcon, LockIcon, PlayIcon } from '@/components/Icons';
 import { motion, AnimatePresence } from 'framer-motion';
+import FlcCard from './FlcCard';
 
 export default function UserProfileModal({ profileId, onClose, onOpenChat }: any) {
   const { user, profile: myProfile } = useAuth();
   const [profile, setProfile] = useState<any>(null);
+  const [posts, setPosts] = useState<any[]>([]);
   const [isContact, setIsContact] = useState(false);
   const [loading, setLoading] = useState(true);
   
@@ -22,9 +24,15 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
   useEffect(() => {
     const loadProfile = async () => {
       setLoading(true);
+      // Загружаем профиль
       const { data } = await supabase.from('profiles').select('*').eq('id', profileId).single();
       if (data) setProfile(data);
 
+      // Загружаем посты пользователя
+      const { data: postsData } = await supabase.from('user_posts').select('*').eq('user_id', profileId).order('created_at', { ascending: false });
+      if (postsData) setPosts(postsData);
+
+      // Проверяем, в контактах ли он
       if (user) {
         const { data: contactData } = await supabase.from('contacts').select('id').eq('user_id', user.id).eq('contact_id', profileId).maybeSingle();
         setIsContact(!!contactData);
@@ -38,7 +46,6 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
   useEffect(() => {
     if (profile?.is_banned && profile?.banned_until) {
       if (new Date(profile.banned_until) < new Date()) {
-         // Бан истек, обновляем БД
          supabase.from('profiles').update({ is_banned: false, ban_reason: null, banned_until: null }).eq('id', profileId).then(() => {
             setProfile({ ...profile, is_banned: false });
          });
@@ -107,19 +114,33 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
 
   return (
     <div className="fixed inset-0 z-[99999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={onClose}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-sm bg-[#1c1c1e] rounded-3xl overflow-hidden border border-white/10 shadow-2xl relative" onClick={e => e.stopPropagation()}>
+      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-sm bg-[#1c1c1e] rounded-3xl overflow-hidden border border-white/10 shadow-2xl relative max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
         
         <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-black/40 rounded-full text-white z-20"><XIcon size={20} /></button>
         
-        <div className="h-32 bg-gradient-to-r from-blue-900 to-purple-900 relative">
+        <div className="h-32 bg-gradient-to-r from-blue-900 to-purple-900 relative flex-shrink-0">
           {profile.banner_url && !profile.is_banned && <img src={profile.banner_url} className="w-full h-full object-cover" />}
         </div>
 
-        <div className="px-6 pb-6 flex flex-col items-center -mt-12 relative z-10">
+        {/* Скроллируемая область профиля */}
+        <div className="px-6 pb-6 flex flex-col items-center -mt-12 relative z-10 overflow-y-auto overflow-x-hidden">
           
-          {/* ✅ ЧЕРНАЯ АВАТАРКА ДЛЯ ЗАБАНЕННЫХ */}
-          <div className={`w-24 h-24 rounded-full border-4 border-[#1c1c1e] overflow-hidden flex items-center justify-center text-3xl font-bold shadow-xl ${profile.is_banned ? 'bg-black text-gray-700' : 'bg-gradient-to-br from-blue-500 to-purple-600 text-white'}`}>
-            {profile.is_banned ? <LockIcon size={32} /> : (profile.avatar_url ? <img src={profile.avatar_url} className="w-full h-full object-cover" /> : profile.display_name?.[0])}
+          {/* ✅ ЧЕРНАЯ АВАТАРКА ДЛЯ ЗАБАНЕННЫХ + ЗАЩИТА ОТ БИТЫХ ССЫЛОК */}
+          <div className={`w-24 h-24 rounded-full border-4 border-[#1c1c1e] overflow-hidden flex items-center justify-center text-3xl font-bold shadow-xl relative ${profile.is_banned ? 'bg-black text-gray-700' : 'bg-gradient-to-br from-blue-500 to-purple-600 text-white'}`}>
+            {profile.is_banned ? (
+              <LockIcon size={32} />
+            ) : profile.avatar_url ? (
+              <>
+                <img 
+                  src={profile.avatar_url} 
+                  className="w-full h-full object-cover" 
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }} // Скрываем, если битая
+                />
+                <span className="absolute">{profile.display_name?.[0] || 'U'}</span> {/* Фоллбэк на букву */}
+              </>
+            ) : (
+              profile.display_name?.[0] || 'U'
+            )}
           </div>
           
           <div className="text-center mt-3 w-full">
@@ -134,15 +155,9 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
               
               {/* ✅ ПРИЧИНА БЛОКИРОВКИ */}
               {profile.is_banned && (
-                <div className="mt-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-xl">
-                   <p className="text-xs text-red-400 font-medium">
-                     Причина: {profile.ban_reason || 'Нарушение правил конфиденциальности'}
-                   </p>
-                   {profile.banned_until && (
-                     <p className="text-[10px] text-red-500/70 mt-1">
-                       До: {new Date(profile.banned_until).toLocaleDateString()}
-                     </p>
-                   )}
+                <div className="mt-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
+                   <p className="text-xs text-red-400 font-medium">Причина: {profile.ban_reason}</p>
+                   {profile.banned_until && <p className="text-[10px] text-red-500/70 mt-1">До: {new Date(profile.banned_until).toLocaleDateString()}</p>}
                 </div>
               )}
 
@@ -154,6 +169,36 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
           </div>
 
           {profile.bio && !profile.is_banned && <p className="text-sm text-gray-300 mt-3 text-center">{profile.bio}</p>}
+
+          {/* ✅ 3D-КАРТА FLC */}
+          {!profile.is_banned && (
+            <div className="w-full mt-6">
+              <FlcCard profile={profile} />
+            </div>
+          )}
+
+          {/* ✅ МУЗЫКА (Если есть трек) */}
+          {!profile.is_banned && profile.studio_song && (
+            <div className="w-full mt-4 p-4 rounded-2xl bg-[#2a2a2a] border border-white/5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white"><PlayIcon size={20} className="ml-1" /></div>
+              <div className="flex-1">
+                <p className="text-white font-bold text-sm truncate">{profile.studio_song.title}</p>
+                <p className="text-xs text-gray-400 truncate">{profile.studio_song.artist}</p>
+              </div>
+            </div>
+          )}
+
+          {/* ✅ ПОСТЫ */}
+          {!profile.is_banned && posts.length > 0 && (
+            <div className="w-full mt-4 space-y-3">
+              <h3 className="text-xs text-gray-500 font-bold uppercase tracking-wider">Посты</h3>
+              {posts.map(post => (
+                <div key={post.id} className="p-4 rounded-2xl bg-[#2a2a2a] border border-white/5 text-sm text-white">
+                  {post.content}
+                </div>
+              ))}
+            </div>
+          )}
 
           {!profile.is_banned && (
             <div className="flex gap-2 w-full mt-6">
@@ -191,8 +236,8 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
           )}
 
           {!profile.is_banned && (
-            <div className="mt-6 p-3 bg-white rounded-2xl shadow-lg">
-              <img src={qrUrl} alt="QR" className="w-24 h-24" />
+            <div className="mt-6 p-2 bg-white rounded-xl shadow-lg">
+              <img src={qrUrl} alt="QR" className="w-20 h-20" />
             </div>
           )}
         </div>
