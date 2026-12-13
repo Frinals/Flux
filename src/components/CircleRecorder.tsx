@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { XIcon, SendIcon } from './Icons';
 
 export default function CircleRecorder({ onClose, onSend }: { onClose: () => void, onSend: (file: File) => void }) {
@@ -9,25 +9,24 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [timer, setTimer] = useState(0);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState(false);
   const chunks = useRef<Blob[]>([]);
 
-  // ✅ Включаем камеру при открытии (фронтальную)
   useEffect(() => {
     let currentStream: MediaStream | null = null;
     const startCamera = async () => {
       try {
         currentStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: 480, height: 480 },
+          video: { facingMode: 'user' },
           audio: true
         });
         setStream(currentStream);
         if (videoRef.current) {
           videoRef.current.srcObject = currentStream;
-          videoRef.current.play();
+          videoRef.current.play().catch(() => {});
         }
       } catch (err) {
-        alert('Нет доступа к камере! Разрешите доступ в настройках.');
-        onClose();
+        setCameraError(true);
       }
     };
     startCamera();
@@ -35,18 +34,14 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
     return () => {
       if (currentStream) currentStream.getTracks().forEach(t => t.stop());
     };
-  }, [onClose]);
+  }, []);
 
-  // Таймер записи (макс 15 секунд)
   useEffect(() => {
     let interval: any;
     if (isRecording) {
       interval = setInterval(() => {
         setTimer(prev => {
-          if (prev >= 15) {
-            stopRecording();
-            return 15;
-          }
+          if (prev >= 15) { stopRecording(); return 15; }
           return prev + 1;
         });
       }, 1000);
@@ -57,7 +52,7 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
   const startRecording = () => {
     if (!stream) return;
     chunks.current = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' }); // Или video/mp4 для iOS
+    const mediaRecorder = new MediaRecorder(stream);
     mediaRecorderRef.current = mediaRecorder;
     
     mediaRecorder.ondataavailable = (e) => {
@@ -90,59 +85,88 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
   };
 
   return (
-    <div className="fixed inset-0 z-[999999] bg-black/90 flex flex-col items-center justify-center backdrop-blur-md">
+    <div className="fixed inset-0 z-[999999] bg-black/95 flex flex-col items-center justify-center backdrop-blur-2xl overflow-hidden">
       
+      {/* Фоновые градиенты */}
+      <div className="absolute top-0 left-0 w-full h-full opacity-30 pointer-events-none">
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500/30 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/30 rounded-full blur-3xl" />
+      </div>
+
       {/* Кнопка закрытия */}
-      <button onClick={onClose} className="absolute top-8 left-8 p-3 bg-white/10 rounded-full text-white z-50">
+      <button onClick={onClose} className="absolute top-10 left-6 p-3 bg-white/10 rounded-full text-white z-50 backdrop-blur-md border border-white/10 active:scale-90 transition-transform">
         <XIcon size={24} />
       </button>
 
       {/* Таймер */}
-      {isRecording && (
-        <div className="absolute top-10 text-red-500 font-bold text-xl animate-pulse flex items-center gap-2">
-          <div className="w-3 h-3 bg-red-500 rounded-full" />
-          00:{timer.toString().padStart(2, '0')} / 00:15
-        </div>
-      )}
-
-      {/* Видео-круг */}
-      <div className="relative w-72 h-72 md:w-96 md:h-96 rounded-full overflow-hidden border-4 border-white/20 shadow-[0_0_50px_rgba(59,130,246,0.3)] bg-gray-900 flex items-center justify-center">
-        {!recordedBlob ? (
-          <video 
-            ref={videoRef} 
-            className="w-full h-full object-cover" 
-            muted 
-            playsInline
-          />
-        ) : (
-          <video 
-            src={URL.createObjectURL(recordedBlob)} 
-            className="w-full h-full object-cover" 
-            autoPlay 
-            loop 
-            playsInline 
-          />
+      <AnimatePresence>
+        {isRecording && (
+          <motion.div initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }} className="absolute top-12 flex items-center gap-2 px-4 py-1.5 bg-red-500/20 border border-red-500/30 rounded-full backdrop-blur-md z-50">
+            <div className="w-2.5 h-2.5 bg-red-500 rounded-full animate-pulse" />
+            <span className="text-red-500 font-bold text-sm tracking-wider">00:{timer.toString().padStart(2, '0')} / 00:15</span>
+          </motion.div>
         )}
+      </AnimatePresence>
+
+      {/* Контейнер с видео */}
+      <div className="relative flex items-center justify-center">
+        
+        {/* Пульсирующие кольца при записи */}
+        {isRecording && (
+          <>
+            <motion.div animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2, repeat: Infinity }} className="absolute w-[320px] h-[320px] rounded-full border-2 border-red-500/40" />
+            <motion.div animate={{ scale: [1, 1.4, 1], opacity: [0.3, 0, 0.3] }} transition={{ duration: 2, delay: 0.3, repeat: Infinity }} className="absolute w-[320px] h-[320px] rounded-full border border-red-500/20" />
+          </>
+        )}
+
+        <div className={`relative w-72 h-72 md:w-80 md:h-80 rounded-full overflow-hidden shadow-2xl flex items-center justify-center bg-[#1c1c1e] border-4 transition-colors duration-500 ${isRecording ? 'border-red-500' : 'border-white/10'}`}>
+          {cameraError ? (
+            <div className="text-center px-4">
+              <p className="text-white text-lg font-bold mb-2">Нет доступа к камере</p>
+              <p className="text-gray-400 text-xs">Разрешите доступ в настройках</p>
+            </div>
+          ) : !recordedBlob ? (
+            <video 
+              ref={videoRef} 
+              className="w-full h-full object-cover" 
+              style={{ transform: 'scaleX(-1)' }} /* ✅ Убираем зеркальность */
+              muted 
+              playsInline 
+              autoPlay 
+            />
+          ) : (
+            <video src={URL.createObjectURL(recordedBlob)} className="w-full h-full object-cover" autoPlay loop playsInline />
+          )}
+          
+          {/* Затемнение при записи */}
+          {isRecording && <div className="absolute inset-0 bg-red-500/10 pointer-events-none" />}
+        </div>
       </div>
 
       {/* Кнопки управления */}
-      <div className="absolute bottom-12 flex items-center gap-8">
+      <div className="absolute bottom-16 flex items-center gap-8 z-50">
         {!recordedBlob ? (
           <button 
-            onClick={isRecording ? stopRecording : startRecording}
-            className={`w-20 h-20 rounded-full flex items-center justify-center border-4 border-white transition-all ${isRecording ? 'bg-red-500 scale-90' : 'bg-transparent hover:bg-white/10'}`}
+            onClick={isRecording ? stopRecording : startRecording} 
+            className="relative w-20 h-20 rounded-full flex items-center justify-center group"
           >
-            {isRecording ? <div className="w-8 h-8 bg-white rounded-md" /> : <div className="w-16 h-16 bg-red-500 rounded-full" />}
+            {/* Внешнее кольцо */}
+            <div className={`absolute inset-0 rounded-full border-4 transition-all duration-300 ${isRecording ? 'border-red-500 scale-110' : 'border-white/30 group-hover:border-white/60'}`} />
+            
+            {/* Внутренняя кнопка */}
+            <div className={`transition-all duration-300 flex items-center justify-center ${isRecording ? 'w-8 h-8 bg-red-500 rounded-md' : 'w-16 h-16 bg-red-500 rounded-full shadow-[0_0_20px_rgba(239,68,68,0.5)]'}`}>
+              {!isRecording && <div className="w-14 h-14 bg-red-500 rounded-full border-2 border-white/20" />}
+            </div>
           </button>
         ) : (
-          <>
-            <button onClick={() => setRecordedBlob(null)} className="px-6 py-3 rounded-full bg-white/10 text-white font-bold">
+          <motion.div initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="flex gap-4 bg-white/10 backdrop-blur-xl p-2 rounded-full border border-white/10 shadow-2xl">
+            <button onClick={() => { setRecordedBlob(null); setTimer(0); }} className="px-6 py-3 rounded-full bg-black/40 text-white font-bold text-sm hover:bg-black/60 transition-colors">
               Переснять
             </button>
-            <button onClick={handleSend} className="p-5 rounded-full bg-blue-500 text-white shadow-lg shadow-blue-500/30">
-              <SendIcon size={28} />
+            <button onClick={handleSend} className="px-6 py-3 rounded-full bg-blue-500 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-blue-500/30 hover:bg-blue-400 transition-colors">
+              <SendIcon size={18} /> Отправить
             </button>
-          </>
+          </motion.div>
         )}
       </div>
     </div>
