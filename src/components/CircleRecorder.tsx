@@ -49,10 +49,32 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
     return () => clearInterval(interval);
   }, [isRecording]);
 
+  // ✅ ИСПРАВЛЕННАЯ ФУНКЦИЯ ЗАПИСИ (С ПОДДЕРЖКОЙ MP4)
   const startRecording = () => {
     if (!stream) return;
     chunks.current = [];
-    const mediaRecorder = new MediaRecorder(stream);
+
+    // Проверяем, какие форматы поддерживает устройство (MP4 приоритетнее)
+    const mimeTypes = [
+      'video/mp4;codecs=h264', 
+      'video/mp4',
+      'video/webm;codecs=vp9', 
+      'video/webm;codecs=vp8', 
+      'video/webm'
+    ];
+    
+    let selectedMimeType = 'video/webm'; // По умолчанию
+    
+    for (const type of mimeTypes) {
+      if (MediaRecorder.isTypeSupported(type)) {
+        selectedMimeType = type;
+        break;
+      }
+    }
+
+    console.log('Запись кружочка в формате:', selectedMimeType);
+
+    const mediaRecorder = new MediaRecorder(stream, { mimeType: selectedMimeType });
     mediaRecorderRef.current = mediaRecorder;
     
     mediaRecorder.ondataavailable = (e) => {
@@ -60,7 +82,7 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
     };
 
     mediaRecorder.onstop = () => {
-      const blob = new Blob(chunks.current, { type: 'video/webm' });
+      const blob = new Blob(chunks.current, { type: selectedMimeType });
       setRecordedBlob(blob);
     };
 
@@ -76,9 +98,13 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
     }
   };
 
+  // ✅ ИСПРАВЛЕННАЯ ОТПРАВКА (Динамическое расширение)
   const handleSend = () => {
     if (recordedBlob) {
-      const file = new File([recordedBlob], `circle_${Date.now()}.webm`, { type: 'video/webm' });
+      const isMp4 = recordedBlob.type.includes('mp4');
+      const extension = isMp4 ? 'mp4' : 'webm';
+      
+      const file = new File([recordedBlob], `circle_${Date.now()}.${extension}`, { type: recordedBlob.type });
       onSend(file);
       onClose();
     }
@@ -129,13 +155,20 @@ export default function CircleRecorder({ onClose, onSend }: { onClose: () => voi
             <video 
               ref={videoRef} 
               className="w-full h-full object-cover" 
-              style={{ transform: 'scaleX(-1)' }} /* ✅ Убираем зеркальность */
+              style={{ transform: 'scaleX(-1)' }} /* Убираем зеркальность при записи */
               muted 
               playsInline 
               autoPlay 
             />
           ) : (
-            <video src={URL.createObjectURL(recordedBlob)} className="w-full h-full object-cover" autoPlay loop playsInline />
+            <video 
+              src={URL.createObjectURL(recordedBlob)} 
+              className="w-full h-full object-cover" 
+              autoPlay 
+              loop 
+              playsInline 
+              muted // Отключаем звук для превью, чтобы не было эха
+            />
           )}
           
           {/* Затемнение при записи */}
