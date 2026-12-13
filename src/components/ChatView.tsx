@@ -8,7 +8,7 @@ import { encryptFor, decryptFrom } from '@/lib/crypto';
 import { 
   BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, 
   TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon, 
-  PlayIcon, PauseIcon, MicIcon 
+  PlayIcon, PauseIcon, MicIcon, LockIcon 
 } from '@/components/Icons';
 import GiftAnimation, { GiftType } from './GiftAnimation';
 import CircleRecorder from './CircleRecorder';
@@ -23,7 +23,7 @@ const GIFT_DATA: Record<GiftType, { name: string, price: number, currency: 'leaf
   football: { name: 'Мяч', price: 2.0, currency: 'flc' },
 };
 
-// ✅ КАСТОМНЫЙ ПЛЕЕР (Починен звук)
+// ✅ ПЛЕЕР
 function CustomAudioPlayer({ url }: { url: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -33,27 +33,10 @@ function CustomAudioPlayer({ url }: { url: string }) {
   const togglePlay = async () => {
     if (audioRef.current) {
       try {
-        if (isPlaying) {
-          audioRef.current.pause();
-          setIsPlaying(false);
-        } else {
-          await audioRef.current.play();
-          setIsPlaying(true);
-        }
-      } catch (err) {
-        console.error('Ошибка воспроизведения:', err);
-      }
+        if (isPlaying) { audioRef.current.pause(); setIsPlaying(false); }
+        else { await audioRef.current.play(); setIsPlaying(true); }
+      } catch (err) { console.error(err); }
     }
-  };
-
-  const handleTimeUpdate = () => {
-    if (audioRef.current && audioRef.current.duration) {
-      setProgress((audioRef.current.currentTime / audioRef.current.duration) * 100);
-    }
-  };
-
-  const handleLoadedMetadata = () => {
-    if (audioRef.current) setDuration(audioRef.current.duration);
   };
 
   const formatTime = (time: number) => {
@@ -68,10 +51,9 @@ function CustomAudioPlayer({ url }: { url: string }) {
       <audio 
         ref={audioRef} 
         src={url} 
-        preload="auto" 
-        crossOrigin="anonymous"
-        onTimeUpdate={handleTimeUpdate} 
-        onLoadedMetadata={handleLoadedMetadata} 
+        preload="metadata" 
+        onTimeUpdate={() => { if (audioRef.current?.duration) setProgress((audioRef.current.currentTime / audioRef.current.duration) * 100); }} 
+        onLoadedMetadata={() => { if (audioRef.current) setDuration(audioRef.current.duration); }}
         onEnded={() => setIsPlaying(false)} 
       />
       <button onClick={togglePlay} className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0 text-white shadow-sm active:scale-95 transition-transform">
@@ -84,7 +66,6 @@ function CustomAudioPlayer({ url }: { url: string }) {
           if (audioRef.current) audioRef.current.currentTime = pct * audioRef.current.duration;
         }}>
           <div className="absolute top-0 left-0 h-full bg-white rounded-full" style={{ width: `${progress}%` }} />
-          <div className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow-md" style={{ left: `calc(${progress}% - 6px)` }} />
         </div>
         <div className="flex justify-between text-[10px] text-white/70 mt-1">
           <span>{formatTime(audioRef.current?.currentTime || 0)}</span>
@@ -95,7 +76,7 @@ function CustomAudioPlayer({ url }: { url: string }) {
   );
 }
 
-// ✅ КРУЖОЧЕК (Играет в чате)
+// ✅ КРУЖОЧЕК
 function VideoNote({ url }: { url: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -104,61 +85,53 @@ function VideoNote({ url }: { url: string }) {
 
   const togglePlay = () => {
     if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => setHasError(true));
-      }
+      if (isPlaying) { videoRef.current.pause(); setIsPlaying(false); }
+      else { videoRef.current.play().then(() => setIsPlaying(true)).catch(() => setHasError(true)); }
     }
   };
 
   return (
     <div className="relative w-40 h-40 rounded-full overflow-hidden cursor-pointer mb-1 border-2 border-white/10 shadow-xl bg-black flex items-center justify-center" onClick={togglePlay}>
       {!hasError ? (
-        <video 
-          ref={videoRef} 
-          src={url} 
-          className="w-full h-full object-cover" 
-          onTimeUpdate={() => {
-            if (videoRef.current) setProgress((videoRef.current.currentTime / videoRef.current.duration) * 100 || 0);
-          }} 
-          onEnded={() => setIsPlaying(false)} 
-          playsInline 
-        />
+        <video ref={videoRef} src={url} className="w-full h-full object-cover" preload="metadata" onTimeUpdate={() => { if (videoRef.current) setProgress((videoRef.current.currentTime / videoRef.current.duration) * 100 || 0); }} onEnded={() => setIsPlaying(false)} playsInline />
       ) : (
         <span className="text-xs text-gray-400">Ошибка видео</span>
       )}
-      
       {!hasError && (
         <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="2" />
           <circle cx="50" cy="50" r="48" fill="none" stroke="white" strokeWidth="2" strokeDasharray="301.59" strokeDashoffset={301.59 - (301.59 * progress) / 100} className="transition-all duration-100 ease-linear" />
         </svg>
       )}
-
       {!isPlaying && !hasError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-          <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm text-white"><PlayIcon size={20} className="ml-1" /></div>
-        </div>
+        <div className="absolute inset-0 flex items-center justify-center bg-black/30"><div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm text-white"><PlayIcon size={20} className="ml-1" /></div></div>
       )}
     </div>
   );
 }
 
-// ✅ ГАЛЕРЕЯ
+// ✅ ГАЛЕРЕЯ (ВЫЗЫВАЕТ ТОЛЬКО НАТИВНУЮ КАМЕРУ)
 function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<{ file: File, url: string, type: string }[]>([]);
   const [caption, setCaption] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      const newPreviews = files.map(file => ({ file, url: URL.createObjectURL(file), type: file.type.startsWith('video') ? 'video' : 'image' }));
-      setPreviews(prev => [...prev, ...newPreviews]);
-      setSelectedFiles(prev => [...prev, ...files]);
+  const openGallery = async () => {
+    try {
+      const result = await Camera.pickImages({ quality: 80, limit: 10 });
+      if (result.photos && result.photos.length > 0) {
+        const files = await Promise.all(result.photos.map(async p => {
+           const res = await fetch(p.webPath!);
+           const blob = await res.blob();
+           return new File([blob], `img_${Date.now()}.${p.format}`, { type: `image/${p.format}` });
+        }));
+        
+        const newPreviews = files.map(file => ({ file, url: URL.createObjectURL(file), type: 'image' }));
+        setPreviews(prev => [...prev, ...newPreviews]);
+        setSelectedFiles(prev => [...prev, ...files]);
+      }
+    } catch (e) {
+      alert('Ошибка выбора фото. Возможно, у приложения нет доступа к галерее.');
     }
   };
 
@@ -168,30 +141,29 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
         <div className="p-4 flex justify-between items-center border-b border-white/10">
           <button onClick={onClose} className="text-white"><XIcon size={24} /></button>
           <h2 className="text-white font-bold">Выбрать медиа</h2>
-          <button onClick={() => fileInputRef.current?.click()} className="text-blue-500"><ImageIcon size={24} /></button>
+          <button onClick={openGallery} className="text-blue-500"><ImageIcon size={24} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           <div className="grid grid-cols-3 gap-1">
             {previews.map((p, i) => (
               <div key={i} className="aspect-square bg-black rounded-md overflow-hidden relative border-2 border-blue-500">
-                {p.type === 'video' ? <video src={p.url} className="w-full h-full object-cover" /> : <img src={p.url} className="w-full h-full object-cover" />}
+                <img src={p.url} className="w-full h-full object-cover" />
               </div>
             ))}
-            <div onClick={() => fileInputRef.current?.click()} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer rounded-md"><span className="text-3xl text-white/50">+</span></div>
+            <div onClick={openGallery} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer rounded-md"><span className="text-3xl text-white/50">+</span></div>
           </div>
         </div>
         <div className="p-4 border-t border-white/10 flex gap-2">
           <input type="text" value={caption} onChange={e => setCaption(e.target.value)} placeholder="Подпись..." className="flex-1 bg-black/30 text-white px-3 py-2 rounded-xl outline-none" />
           <button onClick={() => onSend(selectedFiles, caption)} className="p-3 bg-blue-500 rounded-xl text-white"><SendIcon size={20} /></button>
         </div>
-        <input type="file" ref={fileInputRef} hidden multiple accept="image/*,video/*" onChange={handleFileChange} />
       </motion.div>
     </motion.div>
   );
 }
 
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth(); 
   
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
@@ -212,7 +184,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showCircleRecorder, setShowCircleRecorder] = useState(false);
 
-  // ✅ ГОЛОСОВЫЕ
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunks = useRef<Blob[]>([]);
@@ -222,9 +193,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   const isChannel = group?.type === 'channel';
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
-  const canPost = !group || !isChannel || isCreator; 
+  const canPost = (!group || !isChannel || isCreator) && !profile?.is_banned; 
 
-  // ✅ СТАТУС
   useEffect(() => {
     if (group || !peer?.last_seen) { if (group) setPeerStatus(''); return; }
     const checkStatus = () => {
@@ -237,7 +207,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     return () => clearInterval(int);
   }, [peer, group]);
 
-  // ✅ ЗАГРУЗКА И РАСШИФРОВКА
   const loadData = useCallback(async () => {
     const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(50);
     if (chatId) query.eq('chat_id', chatId);
@@ -276,7 +245,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   }, [chatId, group, peer, user]);
 
-  // ✅ REALTIME
   useEffect(() => {
     loadData();
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
@@ -305,7 +273,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  // ✅ РЕАКЦИИ
   const handleReact = async (msgId: string, emoji: string) => {
     if (!user) return;
     setReactionMenuMsgId(null);
@@ -317,7 +284,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
-  // ✅ ОТПРАВКА ТЕКСТА
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input; setInput('');
@@ -337,11 +303,16 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     const tempId = `temp-${Date.now()}`;
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
-    const { data } = await supabase.from('messages').insert({ sender_id: user.id, content: encryptedContent, chat_id: group ? null : chatId, group_id: group ? group.id : null }).select().single();
-    if (data) setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
+    const { data, error } = await supabase.from('messages').insert({ sender_id: user.id, content: encryptedContent, chat_id: group ? null : chatId, group_id: group ? group.id : null }).select().single();
+    
+    if (error) {
+      alert('Вы не можете отправлять сообщения, так как заблокированы.');
+      setMessages(prev => prev.filter(m => m.id !== tempId));
+    } else if (data) {
+      setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
+    }
   };
 
-  // ✅ ОТПРАВКА МЕДИА
   const handleMediaSend = async (files: File[], caption: string) => {
     if (!user || !canPost) return;
     setShowMediaPicker(false);
@@ -355,7 +326,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
-  // ✅ ОТПРАВКА КРУЖОЧКА
   const handleCircleSend = async (file: File) => {
     if (!user || !canPost) return;
     const fileName = `chat_media/${Date.now()}_circle.webm`;
@@ -366,7 +336,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     await supabase.from('messages').insert({ sender_id: user.id, content: '', media_url: data.publicUrl, media_type: 'circle', chat_id: group ? null : chatId, group_id: group ? group.id : null });
   };
 
-  // ✅ ЗАПИСЬ ГОЛОСА
   const startVoiceRecord = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -405,24 +374,22 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
-  // ✅ ОТПРАВКА ПОДАРКА
   const handleSendGift = async () => {
     if (!user || !peer) return;
     setIsSendingGift(true);
     try {
-      const { data: profile } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
+      const { data: myProf } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
       const price = GIFT_DATA[giftType].price;
-      if (GIFT_DATA[giftType].currency === 'leaf' && (profile?.leaf_balance || 0) < price) throw new Error(`Недостаточно листиков`);
+      if (GIFT_DATA[giftType].currency === 'leaf' && (myProf?.leaf_balance || 0) < price) throw new Error(`Недостаточно листиков`);
       
-      await supabase.from('profiles').update({ leaf_balance: (profile?.leaf_balance || 0) - (GIFT_DATA[giftType].currency === 'leaf' ? price : 0) }).eq('id', user.id);
-      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: profile?.display_name || 'User', receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
+      await supabase.from('profiles').update({ leaf_balance: (myProf?.leaf_balance || 0) - (GIFT_DATA[giftType].currency === 'leaf' ? price : 0) }).eq('id', user.id);
+      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: myProf?.display_name || 'User', receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
       await supabase.from('messages').insert({ sender_id: user.id, content: `[ПОДАРОК]:${giftType}:${price}:${giftMessage || ''}`, chat_id: chatId, group_id: null });
       setShowGiftModal(false); setGiftMessage('');
     } catch (err: any) { alert('Ошибка: ' + err.message); } 
     finally { setIsSendingGift(false); }
   };
 
-  // ✅ УДАЛЕНИЕ
   const deleteForMe = async () => {
     if (!selectedMsg || !user) return;
     setMessages(prev => prev.filter(m => m.id !== selectedMsg.id)); 
@@ -461,7 +428,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name?.[0] : peer?.display_name?.[0] || 'U')}
           </div>
           <div className="flex items-center gap-1">
-            <p className="font-semibold text-[14px] leading-tight text-white">{group ? group.name : peer?.display_name}</p>
+            <p className="font-semibold text-[14px] leading-tight text-white">{group ? group.name : peer?.display_name || 'Пользователь'}</p>
             {peer?.badge_type && peer.badge_type !== 'none' && <VerifiedIcon size={14} type={peer.badge_type} />}
           </div>
           {!group && <p className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}>{peerStatus}</p>}
@@ -605,7 +572,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                   return (
                     <motion.div key={g} onClick={() => setGiftType(g)} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className={`relative p-3 rounded-2xl cursor-pointer border-2 flex flex-col items-center justify-between transition-all overflow-hidden ${isSelected ? 'border-blue-500 bg-blue-500/10 shadow-[0_0_20px_rgba(59,130,246,0.3)]' : 'border-white/5 bg-[#1a1a1c] hover:bg-[#222]'}`}>
                       {isSelected && <div className="absolute inset-0 bg-blue-500/20 blur-xl pointer-events-none" />}
-                      <div className="w-20 h-20 flex items-center justify-center relative z-10 mb-2"><GiftAnimation type={g} size={70} /></div>
+                      <div className="w-20 h-20 flex items-center justify-center relative z-10 mb-2"><GiftAnimation type={g} size={70} isStatic={true} /></div>
                       <div className="relative z-10 text-center w-full">
                         <p className="text-xs font-bold text-white mb-1">{giftInfo.name}</p>
                         <p className={`text-[11px] font-black px-2 py-0.5 rounded-full inline-block ${giftInfo.currency === 'flc' ? 'bg-blue-500/20 text-blue-400' : 'bg-green-500/20 text-green-400'}`}>{giftInfo.price} {giftInfo.currency === 'flc' ? 'FLC' : '🍃'}</p>
@@ -626,7 +593,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </AnimatePresence>
 
       <div className="p-3 pb-safe bg-[#0b0b0d]/95 backdrop-blur-xl border-t border-white/5 flex-shrink-0">
-        {canPost ? (
+        {profile?.is_banned ? (
+          <div className="text-center p-3 bg-red-500/10 rounded-2xl border border-red-500/20">
+            <p className="text-sm text-red-400 font-bold flex items-center justify-center gap-2">
+              <LockIcon size={16} /> Вы заблокированы и не можете писать.
+            </p>
+          </div>
+        ) : canPost ? (
           <div className="flex items-center gap-2">
             <div className="flex-1 flex items-center bg-[#1c1c1e] rounded-2xl px-1 border border-white/5 focus-within:border-blue-500/50 transition-colors min-w-0">
               <button onClick={() => setShowMediaPicker(true)} className="p-2 flex-shrink-0 text-gray-400 hover:text-white rounded-full"><ImageIcon size={20} /></button>
@@ -634,7 +607,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
               </button>
               <button onClick={() => musicInputRef.current?.click()} className="p-2 flex-shrink-0 text-gray-400 hover:text-white rounded-full"><MusicIcon size={20} /></button>
-              <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => { /* ... */ }} />
+              <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => { /* твой код */ }} />
               
               <input 
                 type="text" value={input} onChange={e => setInput(e.target.value)} 
@@ -668,4 +641,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-      }
+                                                 }
