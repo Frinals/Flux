@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { XIcon, VerifiedIcon, ChatIcon, UserIcon, PlusIcon, LockIcon, PlayIcon } from '@/components/Icons';
+import { XIcon, VerifiedIcon, ChatIcon, UserIcon, PlusIcon, LockIcon, PlayIcon, PauseIcon } from '@/components/Icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import FlcCard from './FlcCard';
 
@@ -12,7 +12,11 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
   const [isContact, setIsContact] = useState(false);
   const [loading, setLoading] = useState(true);
   
-  // Состояния для админки
+  // Музыка
+  const [isPlaying, setIsPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  // Админка
   const [showBanModal, setShowBanModal] = useState(false);
   const [banDuration, setBanDuration] = useState('1d');
   const [banReason, setBanReason] = useState('Нарушение правил конфиденциальности');
@@ -24,15 +28,12 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
   useEffect(() => {
     const loadProfile = async () => {
       setLoading(true);
-      // Загружаем профиль
       const { data } = await supabase.from('profiles').select('*').eq('id', profileId).single();
       if (data) setProfile(data);
 
-      // Загружаем посты пользователя
       const { data: postsData } = await supabase.from('user_posts').select('*').eq('user_id', profileId).order('created_at', { ascending: false });
       if (postsData) setPosts(postsData);
 
-      // Проверяем, в контактах ли он
       if (user) {
         const { data: contactData } = await supabase.from('contacts').select('id').eq('user_id', user.id).eq('contact_id', profileId).maybeSingle();
         setIsContact(!!contactData);
@@ -41,17 +42,6 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
     };
     loadProfile();
   }, [profileId, user]);
-
-  // Проверка на истекший бан
-  useEffect(() => {
-    if (profile?.is_banned && profile?.banned_until) {
-      if (new Date(profile.banned_until) < new Date()) {
-         supabase.from('profiles').update({ is_banned: false, ban_reason: null, banned_until: null }).eq('id', profileId).then(() => {
-            setProfile({ ...profile, is_banned: false });
-         });
-      }
-    }
-  }, [profile, profileId]);
 
   const toggleContact = async () => {
     if (!user) return;
@@ -64,7 +54,18 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
     }
   };
 
-  // ✅ ФУНКЦИЯ БАНА
+  const togglePlayMusic = () => {
+    if (audioRef.current) {
+      if (isPlaying) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        audioRef.current.play().catch(console.error);
+        setIsPlaying(true);
+      }
+    }
+  };
+
   const handleBan = async () => {
     setIsProcessing(true);
     let banUntil = null;
@@ -77,12 +78,7 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
       banUntil = now.toISOString();
     }
 
-    await supabase.from('profiles').update({
-      is_banned: true,
-      ban_reason: banReason,
-      banned_until: banUntil
-    }).eq('id', profileId);
-
+    await supabase.from('profiles').update({ is_banned: true, ban_reason: banReason, banned_until: banUntil }).eq('id', profileId);
     setProfile({ ...profile, is_banned: true, ban_reason: banReason, banned_until: banUntil });
     setShowBanModal(false);
     setIsProcessing(false);
@@ -90,11 +86,7 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
 
   const handleUnban = async () => {
     setIsProcessing(true);
-    await supabase.from('profiles').update({
-      is_banned: false,
-      ban_reason: null,
-      banned_until: null
-    }).eq('id', profileId);
+    await supabase.from('profiles').update({ is_banned: false, ban_reason: null, banned_until: null }).eq('id', profileId);
     setProfile({ ...profile, is_banned: false, ban_reason: null, banned_until: null });
     setIsProcessing(false);
   };
@@ -110,147 +102,120 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
 
   if (loading || !profile) return null;
 
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=ffffff&color=000000&data=${encodeURIComponent(`https://frinals.github.io/Fluxgrams/?user_id=${profileId}`)}`;
-
   return (
     <div className="fixed inset-0 z-[99999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={onClose}>
-      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-sm bg-[#1c1c1e] rounded-3xl overflow-hidden border border-white/10 shadow-2xl relative max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-sm bg-[#1c1c1e] rounded-3xl overflow-hidden border border-white/10 shadow-2xl relative flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
         
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-black/40 rounded-full text-white z-20"><XIcon size={20} /></button>
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-black/40 rounded-full text-white z-50"><XIcon size={20} /></button>
         
-        <div className="h-32 bg-gradient-to-r from-blue-900 to-purple-900 relative flex-shrink-0">
-          {profile.banner_url && !profile.is_banned && <img src={profile.banner_url} className="w-full h-full object-cover" />}
-        </div>
-
-        {/* Скроллируемая область профиля */}
-        <div className="px-6 pb-6 flex flex-col items-center -mt-12 relative z-10 overflow-y-auto overflow-x-hidden">
+        {/* Скроллируемая область */}
+        <div className="overflow-y-auto w-full h-full relative">
           
-          {/* ✅ ЧЕРНАЯ АВАТАРКА ДЛЯ ЗАБАНЕННЫХ + ЗАЩИТА ОТ БИТЫХ ССЫЛОК */}
-          <div className={`w-24 h-24 rounded-full border-4 border-[#1c1c1e] overflow-hidden flex items-center justify-center text-3xl font-bold shadow-xl relative ${profile.is_banned ? 'bg-black text-gray-700' : 'bg-gradient-to-br from-blue-500 to-purple-600 text-white'}`}>
-            {profile.is_banned ? (
-              <LockIcon size={32} />
-            ) : profile.avatar_url ? (
-              <>
-                <img 
-                  src={profile.avatar_url} 
-                  className="w-full h-full object-cover" 
-                  onError={(e) => { e.currentTarget.style.display = 'none'; }} // Скрываем, если битая
-                />
-                <span className="absolute">{profile.display_name?.[0] || 'U'}</span> {/* Фоллбэк на букву */}
-              </>
-            ) : (
-              profile.display_name?.[0] || 'U'
+          <div className="h-32 bg-gradient-to-r from-blue-900 to-purple-900 relative flex-shrink-0">
+            {profile.banner_url && !profile.is_banned && <img src={profile.banner_url} className="w-full h-full object-cover" />}
+          </div>
+
+          <div className="px-6 pb-6 flex flex-col items-center -mt-12 relative z-10">
+            
+            {/* Аватарка */}
+            <div className={`w-24 h-24 rounded-full border-4 border-[#1c1c1e] flex items-center justify-center text-3xl font-bold shadow-xl relative overflow-hidden flex-shrink-0 ${profile.is_banned ? 'bg-black text-gray-700' : 'bg-gradient-to-br from-blue-500 to-purple-600 text-white'}`}>
+              {profile.is_banned ? <LockIcon size={32} /> : profile.avatar_url ? (
+                <>
+                  <img src={profile.avatar_url} className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                  <span className="absolute">{profile.display_name?.[0] || 'U'}</span>
+                </>
+              ) : profile.display_name?.[0] || 'U'}
+            </div>
+            
+            <div className="text-center mt-3 w-full">
+              <div className="flex flex-col items-center justify-center">
+                <div className="flex items-center gap-2">
+                  <h2 className={`text-xl font-bold ${profile.is_banned ? 'text-gray-500 line-through' : 'text-white'}`}>
+                    {profile.is_banned ? 'Аккаунт заблокирован' : profile.display_name}
+                  </h2>
+                  {!profile.is_banned && profile.is_verified && <VerifiedIcon size={18} type="blogger" />}
+                </div>
+                
+                {profile.is_banned && (
+                  <div className="mt-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
+                     <p className="text-xs text-red-400 font-medium">Причина: {profile.ban_reason}</p>
+                     {profile.banned_until && <p className="text-[10px] text-red-500/70 mt-1">До: {new Date(profile.banned_until).toLocaleDateString()}</p>}
+                  </div>
+                )}
+                <p className="text-sm text-gray-400 mt-1">@{profile.username}</p>
+              </div>
+            </div>
+
+            {profile.bio && !profile.is_banned && <p className="text-sm text-gray-300 mt-3 text-center">{profile.bio}</p>}
+
+            {!profile.is_banned && (
+              <div className="w-full mt-4">
+                <FlcCard profile={profile} />
+              </div>
+            )}
+
+            {/* МУЗЫКА С ПЛЕЕРОМ */}
+            {!profile.is_banned && profile.studio_song && (
+              <div className="w-full mt-4 p-3 rounded-2xl bg-[#2a2a2a] border border-white/5 flex items-center gap-3">
+                <audio ref={audioRef} src={profile.studio_song.url} onEnded={() => setIsPlaying(false)} />
+                <button onClick={togglePlayMusic} className="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center text-white flex-shrink-0 active:scale-95 transition-transform">
+                  {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} className="ml-1" />}
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className="text-white font-bold text-sm truncate">{profile.studio_song.title}</p>
+                  <p className="text-xs text-gray-400 truncate">{profile.studio_song.artist}</p>
+                </div>
+              </div>
+            )}
+
+            {!profile.is_banned && posts.length > 0 && (
+              <div className="w-full mt-4 space-y-3">
+                <h3 className="text-xs text-gray-500 font-bold uppercase tracking-wider">Посты</h3>
+                {posts.map(post => (
+                  <div key={post.id} className="p-4 rounded-2xl bg-[#2a2a2a] border border-white/5 text-sm text-white">
+                    {post.content}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!profile.is_banned && (
+              <div className="flex gap-2 w-full mt-6">
+                <button onClick={() => { onClose(); onOpenChat(profile); }} className="flex-1 py-3 bg-blue-500 text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                  <ChatIcon size={18} /> Написать
+                </button>
+                <button onClick={toggleContact} className={`flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform ${isContact ? 'bg-red-500/20 text-red-500' : 'bg-white/10 text-white'}`}>
+                  {isContact ? <XIcon size={18} /> : <PlusIcon size={18} />} {isContact ? 'Удалить' : 'В контакты'}
+                </button>
+              </div>
+            )}
+
+            {isAdmin && !isMe && (
+              <div className="w-full mt-4 p-4 rounded-2xl bg-red-500/5 border border-red-500/20">
+                <h3 className="text-xs font-bold text-red-400 uppercase tracking-wider mb-3 text-center">Админ-панель</h3>
+                <div className="flex gap-2">
+                  {!profile.is_banned ? (
+                    <>
+                      <button onClick={handleWarn} disabled={isProcessing} className="flex-1 py-2 bg-yellow-500/20 text-yellow-500 rounded-lg text-sm font-bold">Предупредить</button>
+                      <button onClick={() => setShowBanModal(true)} disabled={isProcessing} className="flex-1 py-2 bg-red-500 text-white rounded-lg text-sm font-bold">Забанить</button>
+                    </>
+                  ) : (
+                    <button onClick={handleUnban} disabled={isProcessing} className="w-full py-2 bg-green-500 text-white rounded-lg text-sm font-bold">Разблокировать</button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
-          
-          <div className="text-center mt-3 w-full">
-            <div className="flex flex-col items-center justify-center">
-              <div className="flex items-center gap-2">
-                {/* ✅ ЗАБЛОКИРОВАННЫЙ НИК */}
-                <h2 className={`text-xl font-bold ${profile.is_banned ? 'text-gray-500 line-through' : 'text-white'}`}>
-                  {profile.is_banned ? 'Аккаунт заблокирован' : profile.display_name}
-                </h2>
-                {!profile.is_banned && profile.is_verified && <VerifiedIcon size={18} type="blogger" />}
-              </div>
-              
-              {/* ✅ ПРИЧИНА БЛОКИРОВКИ */}
-              {profile.is_banned && (
-                <div className="mt-2 px-3 py-1.5 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
-                   <p className="text-xs text-red-400 font-medium">Причина: {profile.ban_reason}</p>
-                   {profile.banned_until && <p className="text-[10px] text-red-500/70 mt-1">До: {new Date(profile.banned_until).toLocaleDateString()}</p>}
-                </div>
-              )}
-
-              <p className="text-sm text-gray-400 mt-1">@{profile.username}</p>
-              {profile.warnings_count > 0 && (
-                <p className="text-xs text-yellow-500 mt-1 font-bold">Предупреждений: {profile.warnings_count}</p>
-              )}
-            </div>
-          </div>
-
-          {profile.bio && !profile.is_banned && <p className="text-sm text-gray-300 mt-3 text-center">{profile.bio}</p>}
-
-          {/* ✅ 3D-КАРТА FLC */}
-          {!profile.is_banned && (
-            <div className="w-full mt-6">
-              <FlcCard profile={profile} />
-            </div>
-          )}
-
-          {/* ✅ МУЗЫКА (Если есть трек) */}
-          {!profile.is_banned && profile.studio_song && (
-            <div className="w-full mt-4 p-4 rounded-2xl bg-[#2a2a2a] border border-white/5 flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white"><PlayIcon size={20} className="ml-1" /></div>
-              <div className="flex-1">
-                <p className="text-white font-bold text-sm truncate">{profile.studio_song.title}</p>
-                <p className="text-xs text-gray-400 truncate">{profile.studio_song.artist}</p>
-              </div>
-            </div>
-          )}
-
-          {/* ✅ ПОСТЫ */}
-          {!profile.is_banned && posts.length > 0 && (
-            <div className="w-full mt-4 space-y-3">
-              <h3 className="text-xs text-gray-500 font-bold uppercase tracking-wider">Посты</h3>
-              {posts.map(post => (
-                <div key={post.id} className="p-4 rounded-2xl bg-[#2a2a2a] border border-white/5 text-sm text-white">
-                  {post.content}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!profile.is_banned && (
-            <div className="flex gap-2 w-full mt-6">
-              <button onClick={() => { onClose(); onOpenChat(profile); }} className="flex-1 py-3 bg-blue-500 text-white rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform">
-                <ChatIcon size={18} /> Написать
-              </button>
-              <button onClick={toggleContact} className={`flex-1 py-3 rounded-xl font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform ${isContact ? 'bg-red-500/20 text-red-500' : 'bg-white/10 text-white'}`}>
-                {isContact ? <XIcon size={18} /> : <PlusIcon size={18} />}
-                {isContact ? 'Удалить' : 'В контакты'}
-              </button>
-            </div>
-          )}
-
-          {/* ✅ АДМИН ПАНЕЛЬ */}
-          {isAdmin && !isMe && (
-            <div className="w-full mt-4 p-4 rounded-2xl bg-red-500/5 border border-red-500/20">
-              <h3 className="text-xs font-bold text-red-400 uppercase tracking-wider mb-3 text-center">Панель администратора</h3>
-              <div className="flex gap-2">
-                {!profile.is_banned ? (
-                  <>
-                    <button onClick={handleWarn} disabled={isProcessing} className="flex-1 py-2 bg-yellow-500/20 text-yellow-500 rounded-lg text-sm font-bold active:scale-95 transition-transform">
-                      Предупредить
-                    </button>
-                    <button onClick={() => setShowBanModal(true)} disabled={isProcessing} className="flex-1 py-2 bg-red-500 text-white rounded-lg text-sm font-bold active:scale-95 transition-transform">
-                      Забанить
-                    </button>
-                  </>
-                ) : (
-                  <button onClick={handleUnban} disabled={isProcessing} className="w-full py-2 bg-green-500 text-white rounded-lg text-sm font-bold active:scale-95 transition-transform">
-                    Разблокировать
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {!profile.is_banned && (
-            <div className="mt-6 p-2 bg-white rounded-xl shadow-lg">
-              <img src={qrUrl} alt="QR" className="w-20 h-20" />
-            </div>
-          )}
         </div>
       </motion.div>
 
-      {/* ✅ МОДАЛКА ВЫБОРА СРОКА БАНА */}
+      {/* МОДАЛКА БАНА */}
       <AnimatePresence>
         {showBanModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-[100] bg-black/90 flex items-center justify-center p-4">
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="bg-[#2a2a2a] rounded-3xl p-6 w-full max-w-xs border border-white/10">
-              <h3 className="text-lg font-bold text-white text-center mb-4">Заблокировать аккаунт</h3>
-              
-              <label className="text-xs text-gray-400 mb-1 block">Срок блокировки</label>
+              <h3 className="text-lg font-bold text-white text-center mb-4">Заблокировать</h3>
+              <label className="text-xs text-gray-400 mb-1 block">Срок</label>
               <select value={banDuration} onChange={e => setBanDuration(e.target.value)} className="w-full bg-black/40 text-white p-3 rounded-xl mb-3 outline-none border border-white/5">
                 <option value="1d">1 день</option>
                 <option value="15d">15 дней</option>
@@ -258,10 +223,8 @@ export default function UserProfileModal({ profileId, onClose, onOpenChat }: any
                 <option value="1y">1 год</option>
                 <option value="forever">Навсегда</option>
               </select>
-
-              <label className="text-xs text-gray-400 mb-1 block">Причина (видна всем)</label>
-              <input type="text" value={banReason} onChange={e => setBanReason(e.target.value)} className="w-full bg-black/40 text-white p-3 rounded-xl mb-6 outline-none border border-white/5" placeholder="Нарушение..." />
-
+              <label className="text-xs text-gray-400 mb-1 block">Причина</label>
+              <input type="text" value={banReason} onChange={e => setBanReason(e.target.value)} className="w-full bg-black/40 text-white p-3 rounded-xl mb-6 outline-none border border-white/5" />
               <div className="flex gap-2">
                 <button onClick={() => setShowBanModal(false)} className="flex-1 py-3 bg-white/10 text-white rounded-xl font-bold">Отмена</button>
                 <button onClick={handleBan} disabled={isProcessing} className="flex-1 py-3 bg-red-500 text-white rounded-xl font-bold">Забанить</button>
