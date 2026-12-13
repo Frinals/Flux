@@ -375,20 +375,35 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   };
 
   const handleSendGift = async () => {
-    if (!user || !peer) return;
-    setIsSendingGift(true);
-    try {
-      const { data: myProf } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
-      const price = GIFT_DATA[giftType].price;
-      if (GIFT_DATA[giftType].currency === 'leaf' && (myProf?.leaf_balance || 0) < price) throw new Error(`Недостаточно листиков`);
-      
-      await supabase.from('profiles').update({ leaf_balance: (myProf?.leaf_balance || 0) - (GIFT_DATA[giftType].currency === 'leaf' ? price : 0) }).eq('id', user.id);
-      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: myProf?.display_name || 'User', receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
-      await supabase.from('messages').insert({ sender_id: user.id, content: `[ПОДАРОК]:${giftType}:${price}:${giftMessage || ''}`, chat_id: chatId, group_id: null });
-      setShowGiftModal(false); setGiftMessage('');
-    } catch (err: any) { alert('Ошибка: ' + err.message); } 
-    finally { setIsSendingGift(false); }
-  };
+  if (!user || !peer) return;
+  setIsSendingGift(true);
+  try {
+    // ✅ Запрашиваем оба баланса
+    const { data: myProf } = await supabase.from('profiles').select('leaf_balance, flux_coins, display_name').eq('id', user.id).single();
+    
+    const price = GIFT_DATA[giftType].price;
+    const isFlc = GIFT_DATA[giftType].currency === 'flc';
+    
+    // ✅ ЖЕСТКАЯ ПРОВЕРКА БАЛАНСА
+    if (isFlc) {
+       if ((myProf?.flux_coins || 0) < price) throw new Error(`Недостаточно FLC (нужно ${price}, у вас ${myProf?.flux_coins || 0})`);
+    } else {
+       if ((myProf?.leaf_balance || 0) < price) throw new Error(`Недостаточно листиков (нужно ${price})`);
+    }
+    
+    // ✅ Списание правильной валюты
+    if (isFlc) {
+      await supabase.from('profiles').update({ flux_coins: (myProf?.flux_coins || 0) - price }).eq('id', user.id);
+    } else {
+      await supabase.from('profiles').update({ leaf_balance: (myProf?.leaf_balance || 0) - price }).eq('id', user.id);
+    }
+
+    await supabase.from('gifts').insert({ sender_id: user.id, sender_name: myProf?.display_name || 'User', receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
+    await supabase.from('messages').insert({ sender_id: user.id, content: `[ПОДАРОК]:${giftType}:${price}:${giftMessage || ''}`, chat_id: chatId, group_id: null });
+    setShowGiftModal(false); setGiftMessage('');
+  } catch (err: any) { alert('Ошибка: ' + err.message); } 
+  finally { setIsSendingGift(false); }
+};
 
   const deleteForMe = async () => {
     if (!selectedMsg || !user) return;
