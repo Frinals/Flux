@@ -2,97 +2,466 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   ПЕРЕМЕННЫЕ ТЕМ
+   ============================================================ */
 :root {
   --app-bg: #0f1115;
-  --app-surface: rgba(30, 34, 42, 0.7); /* Вернули прозрачность для стекла */
+  --app-surface: rgba(30, 34, 42, 0.7);
   --app-text: #ffffff;
   --app-text-muted: #8892a0;
   --app-border: rgba(255, 255, 255, 0.15);
   --app-accent: #3b82f6;
+  --app-accent-glow: rgba(59, 130, 246, 0.4);
+  color-scheme: dark;
 }
 
-[data-theme="light"] { --app-bg: #f5f6f8; --app-surface: rgba(255, 255, 255, 0.7); --app-text: #111111; --app-text-muted: #6b7280; --app-border: rgba(0,0,0,0.1); --app-accent: #2563eb; }
-[data-theme="violet"] { --app-bg: #0b0312; --app-surface: rgba(60, 20, 100, 0.6); --app-text: #ffffff; --app-text-muted: #b58bff; --app-border: rgba(180, 100, 255, 0.3); --app-accent: #8b5cf6; }
-[data-theme="halloween"] { --app-bg: #0a0505; --app-surface: rgba(40, 15, 10, 0.7); --app-text: #ff9900; --app-text-muted: #cc5500; --app-border: rgba(255,153,0,0.3); --app-accent: #ff5500; }
-[data-theme="cyberpunk"] { --app-bg: #050510; --app-surface: rgba(15, 0, 30, 0.7); --app-text: #00f0ff; --app-text-muted: #ff007f; --app-border: rgba(255,0,127,0.4); --app-accent: #ff007f; }
-[data-theme="new_year"] { --app-bg: #0a192f; --app-surface: rgba(17, 34, 64, 0.7); --app-text: #ffffff; --app-text-muted: #8892b0; --app-border: rgba(35,53,84,0.5); --app-accent: #0f766e; }
+[data-theme="light"] {
+  --app-bg: #f5f6f8;
+  --app-surface: rgba(255, 255, 255, 0.75);
+  --app-text: #111111;
+  --app-text-muted: #6b7280;
+  --app-border: rgba(0, 0, 0, 0.1);
+  --app-accent: #2563eb;
+  --app-accent-glow: rgba(37, 99, 235, 0.35);
+  color-scheme: light;
+}
+
+[data-theme="violet"] {
+  --app-bg: #0b0312;
+  --app-surface: rgba(60, 20, 100, 0.6);
+  --app-text: #ffffff;
+  --app-text-muted: #b58bff;
+  --app-border: rgba(180, 100, 255, 0.3);
+  --app-accent: #8b5cf6;
+  --app-accent-glow: rgba(139, 92, 246, 0.4);
+}
+
+[data-theme="halloween"] {
+  --app-bg: #0a0505;
+  --app-surface: rgba(40, 15, 10, 0.7);
+  --app-text: #ff9900;
+  --app-text-muted: #cc5500;
+  --app-border: rgba(255, 153, 0, 0.3);
+  --app-accent: #ff5500;
+  --app-accent-glow: rgba(255, 85, 0, 0.4);
+}
+
+[data-theme="cyberpunk"] {
+  --app-bg: #050510;
+  --app-surface: rgba(15, 0, 30, 0.7);
+  --app-text: #00f0ff;
+  --app-text-muted: #ff007f;
+  --app-border: rgba(255, 0, 127, 0.4);
+  --app-accent: #ff007f;
+  --app-accent-glow: rgba(255, 0, 127, 0.4);
+}
+
+[data-theme="new_year"] {
+  --app-bg: #0a192f;
+  --app-surface: rgba(17, 34, 64, 0.7);
+  --app-text: #ffffff;
+  --app-text-muted: #8892b0;
+  --app-border: rgba(35, 53, 84, 0.5);
+  --app-accent: #0f766e;
+  --app-accent-glow: rgba(15, 118, 110, 0.4);
+}
+
+/* ============================================================
+   БАЗА
+   ============================================================ */
+* {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+html, body, #root {
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
+  height: 100%;
+}
 
 body {
-  margin: 0; padding: 0; 
-  background-color: var(--app-bg); color: var(--app-text);
+  margin: 0;
+  padding: 0;
+  background-color: var(--app-bg);
+  color: var(--app-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  overflow: hidden; overscroll-behavior-y: none;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  overflow: hidden;
+  overscroll-behavior: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
 }
 
-/* --- ОПТИМИЗИРОВАННОЕ ЖИДКОЕ СТЕКЛО (СОХРАНЕНО + УСКОРЕНО) --- */
+/* Разрешаем выделять текст только там, где это нужно (сообщения, ввод) */
+p, span.selectable, input, textarea, .selectable-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button, a, .no-select {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+img, video {
+  max-width: 100%;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* Убираем автозум iOS при фокусе на инпут */
+input, textarea, select {
+  font-size: 16px;
+  font-family: inherit;
+}
+
+::selection {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+/* ============================================================
+   ЖИДКОЕ СТЕКЛО
+   ============================================================ */
 .liquid-glass {
   background: var(--app-surface);
-  /* Оставили блюр, но добавили saturate для красоты */
   backdrop-filter: blur(12px) saturate(150%);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
   border: 1px solid var(--app-border);
-  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
   position: relative;
-  
-  /* ✅ СЕКРЕТ ПРОИЗВОДИТЕЛЬНОСТИ: Заставляем телефон рендерить стекло через GPU */
-  transform: translateZ(0); 
-  will-change: transform, backdrop-filter;
+  transform: translateZ(0);
+  will-change: transform;
   backface-visibility: hidden;
-  
   transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
 }
 
-.liquid-glass:active { 
-  transform: scale(0.98) translateZ(0); 
-  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+.liquid-glass:active {
+  transform: scale(0.98) translateZ(0);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
-/* --- НИЖНЯЯ ПАНЕЛЬ --- */
+/* На слабых устройствах — без backdrop-filter, но с плотным фоном */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--app-bg);
+  }
+}
+
+/* ============================================================
+   НИЖНЯЯ ПАНЕЛЬ
+   ============================================================ */
 .bottom-nav-floating {
-  position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 50;
-  border-radius: 30px; 
-  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 50;
+  border-radius: 30px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   border: 1px solid var(--app-border);
   transform: translateZ(0);
   will-change: transform;
+  contain: layout style;
 }
 
-/* --- СНЕГ (Работает без вылетов) --- */
-.snow-container { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9999; overflow: hidden; transform: translateZ(0); }
-.snow-particle { position: absolute; top: -20px; background: white; border-radius: 50%; opacity: 0; animation: realisticSnow linear infinite; will-change: transform, opacity; }
+/* ============================================================
+   СНЕГ (оптимизирован)
+   ============================================================ */
+.snow-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+  transform: translateZ(0);
+  contain: strict;
+}
+
+.snow-particle {
+  position: absolute;
+  top: -20px;
+  background: white;
+  border-radius: 50%;
+  opacity: 0;
+  animation: realisticSnow linear infinite;
+  will-change: transform, opacity;
+}
+
 @keyframes realisticSnow {
-  0% { transform: translateY(-20px) translateX(0px) rotate(0deg); opacity: 0; }
-  10% { opacity: 0.9; }
-  90% { opacity: 0.9; }
+  0%   { transform: translateY(-20px) translateX(0px) rotate(0deg); opacity: 0; }
+  10%  { opacity: 0.9; }
+  90%  { opacity: 0.9; }
   100% { transform: translateY(105vh) translateX(20px) rotate(360deg); opacity: 0; }
 }
 
-/* --- ПАУТИНА --- */
-.chat-cobweb-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 0; display: none; overflow: hidden; }
-[data-theme="halloween"] .chat-cobweb-overlay { display: block; }
+/* ============================================================
+   ПАУТИНА (halloween)
+   ============================================================ */
+.chat-cobweb-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+  overflow: hidden;
+  contain: strict;
+}
+
+[data-theme="halloween"] .chat-cobweb-overlay {
+  display: block;
+}
+
 .cobweb-full {
-  position: absolute; inset: -5%;
+  position: absolute;
+  inset: -5%;
   background-image: url('data:image/svg+xml;utf8,<svg preserveAspectRatio="none" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" stroke="rgba(255,150,0,0.4)" fill="none" stroke-width="0.3"><path d="M0,0 L100,100 M0,0 L100,0 M0,0 L0,100 M0,0 L75,100 M0,0 L100,75 M0,0 L40,100 M0,0 L100,40 M0,0 L20,100 M0,0 L100,20 M0,0 L60,100 M0,0 L100,60"/></svg>');
   background-size: 100% 100%;
   animation: webSway 8s ease-in-out infinite alternate;
   will-change: transform;
 }
-@keyframes webSway { 
-  0% { transform: rotate(0deg) scale(1); } 
-  100% { transform: rotate(2deg) scale(1.05); } 
+
+@keyframes webSway {
+  0%   { transform: rotate(0deg) scale(1); }
+  100% { transform: rotate(2deg) scale(1.05); }
 }
 
-/* --- ОБЩАЯ ПЛАВНОСТЬ И СКРОЛЛ --- */
+/* ============================================================
+   СКРОЛЛ
+   ============================================================ */
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
+}
+
+.overflow-x-auto {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Скрыть скроллбар, но оставить скролл */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Тонкий скроллбар */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--app-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Firefox */
 * {
-  -webkit-tap-highlight-color: transparent;
-  scroll-behavior: smooth;
-}
-.overflow-y-auto { 
-  -webkit-overflow-scrolling: touch; 
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border) transparent;
 }
 
-::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-thumb { background: var(--app-border); border-radius: 4px; }
+/* ============================================================
+   SAFE AREA (вырезы, жесты снизу)
+   ============================================================ */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+}
+
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top, 0px), 0px);
+}
+
+/* ============================================================
+   ДИЗАЙН СООБЩЕНИЙ / ЛЕНТА
+   ============================================================ */
+
+/* Изоляция длинных строк (enc:..., URL и т.д.) */
+.message-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Плавное появление сообщений */
+@keyframes messageIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.message-in {
+  animation: messageIn 0.2s ease-out both;
+}
+
+/* ============================================================
+   АНИМАЦИИ (для react-tailwindcss-animate классов)
+   ============================================================ */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideInFromRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.animate-in.fade-in {
+  animation: fadeIn 0.25s ease-out both;
+}
+
+.animate-in.slide-in-from-right {
+  animation: slideInFromRight 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================
+   УТИЛИТЫ ДЛЯ ТЕКСТА
+   ============================================================ */
+.text-accent { color: var(--app-accent); }
+
+.glow-accent {
+  box-shadow: 0 0 20px var(--app-accent-glow);
+}
+
+/* Скрываем скроллбары на мобиле для красоты, но оставляем скролл */
+@media (max-width: 768px) {
+  ::-webkit-scrollbar {
+    width: 0px;
+    height: 0px;
+  }
+  * {
+    scrollbar-width: none;
+  }
+}
+
+/* ============================================================
+   УМЕНЬШЕННАЯ АНИМАЦИЯ ДЛЯ СЛАБЫХ УСТРОЙСТВ
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .snow-container,
+  .cobweb-full {
+    display: none;
+  }
+}
+
+/* ============================================================
+   ПРЕДОТВРАЩЕНИЕ ВЫДЕЛЕНИЯ ПРИ ПЕРЕТАСКИВАНИИ
+   ============================================================ */
+.dragging, .dragging * {
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+/* ============================================================
+   ФОКУС
+   ============================================================ */
+:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ============================================================
+   КНОПКИ (минимальные стили, остальное — Tailwind)
+   ============================================================ */
+button {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ============================================================
+   КАРТИНКИ / ВИДЕО / ИФРЕЙМЫ ВНУТРИ СООБЩЕНИЙ
+   ============================================================ */
+img, video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ============================================================
+   СКРЫВАЕМ ВНУТРЕННИЙ СКРОЛЛ У TEXTAREA (необязательно)
+   ============================================================ */
+textarea {
+  resize: none;
+}
+
+/* ============================================================
+   ФИКС ДЛЯ СТЕКЛЯННЫХ ПАНЕЛЕЙ: не даём детям "просвечивать"
+   ============================================================ */
+.liquid-glass > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ============================================================
+   УЛУЧШЕНИЕ ОТКЛИКА НА ТАП (визуальный отклик)
+   ============================================================ */
+.tap-scale:active {
+  transform: scale(0.96);
+  transition: transform 0.08s ease-out;
+}
+
+/* ============================================================
+   СТИЛИ ДЛЯ МОДАЛОК / ОВЕРЛЕЕВ
+   ============================================================ */
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* ============================================================
+   ЗАПРЕТ ГОРИЗОНТАЛЬНОГО СКРОЛЛА У ЛЮБОГО КОНТЕЙНЕРА
+   ============================================================ */
+.h-no-scroll-x {
+  overflow-x: hidden;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* ============================================================
+   ВЫРАВНИВАНИЕ ДЛЯ ДЛИННЫХ ЮЗЕРНЕЙМОВ
+   ============================================================ */
+.truncate-min {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
