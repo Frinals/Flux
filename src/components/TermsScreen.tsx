@@ -10,145 +10,257 @@ interface TermsScreenProps {
   isModal?: boolean;
 }
 
+const DEFAULT_TERMS = `ПОЛЬЗОВАТЕЛЬСКОЕ СОГЛАШЕНИЕ И ПРАВИЛА FLUX
+
+1. ОБЩИЕ ПОЛОЖЕНИЯ
+1.1. Приложение Flux (далее — «Приложение») предоставляется на условиях «как есть».
+1.2. Администрация вправе изменять функционал и настоящие Правила без предварительного уведомления.
+1.3. Использование Приложения означает полное согласие с данными Правилами.
+
+2. АККАУНТ
+2.1. Пользователь обязан предоставлять достоверные данные при регистрации.
+2.2. Пользователь несёт ответственность за сохранность пароля и доступа к аккаунту.
+2.3. Запрещено создание аккаунтов для обхода блокировок.
+
+3. КОНФИДЕНЦИАЛЬНОСТЬ И ШИФРОВАНИЕ (E2EE)
+3.1. Личные переписки защищены сквозным шифрованием (End-to-End Encryption).
+3.2. Ключи хранятся только на устройствах участников. Администрация не может читать личные сообщения.
+3.3. При утере устройства, переустановке приложения или очистке кэша приватные ключи могут быть безвозвратно потеряны.
+
+4. ВНУТРЕННЯЯ ВАЛЮТА (ЛИСТИКИ И FLUX COIN)
+4.1. Листики (🍃) и Flux Coin (FLC) — внутренние виртуальные единицы учёта.
+4.2. Они предназначены исключительно для использования внутри Приложения (подарки, бусты).
+4.3. Листики и FLC НЕ являются денежными средствами или финансовыми инструментами.
+4.4. Вывод внутренней валюты в реальные деньги невозможен.
+4.5. Возврат средств за уже приобретённую или потраченную валюту не производится.
+4.6. При блокировке аккаунта за нарушение правил баланс может быть аннулирован.
+
+5. ЗАПРЕЩЁННЫЙ КОНТЕНТ
+5.1. Запрещено распространять: спам, навязчивую рекламу, фишинговые ссылки.
+5.2. Запрещён контент, разжигающий рознь (экстремизм, нацизм).
+5.3. Запрещены порнографические материалы, особенно с несовершеннолетними.
+5.4. Запрещены призывы к насилию, терроризму, суициду.
+5.5. Запрещено нарушение авторских прав.
+5.6. Запрещено использование вредоносного ПО и попытки взлома Приложения.
+
+6. ПРЕДУПРЕЖДЕНИЯ И БЛОКИРОВКИ (БАНЫ)
+6.1. За нарушение Правил Администрация вправе вынести предупреждение или заблокировать аккаунт.
+6.2. Сроки блокировки: 1 день, 15 дней, 30 дней, 1 год или навсегда.
+6.3. При активной блокировке пользователь не может писать в чаты, группы и каналы, а также менять аватарку и данные профиля.
+6.4. В профиле забаненного отображается причина и срок блокировки.
+6.5. Разблокировка происходит автоматически по истечении срока или вручную Администрацией.
+6.6. Администрация вправе блокировать аккаунты без объяснения причин, если действия пользователя угрожают работе Приложения.
+
+7. ОТВЕТСТВЕННОСТЬ
+7.1. Администрация не несёт ответственности за перебои связи и действия провайдеров.
+7.2. Администрация не несёт ответственности за взлом или кражу данных третьими лицами.
+7.3. Пользователь самостоятельно решает конфликты с другими пользователями.
+
+8. ЗАКЛЮЧИТЕЛЬНЫЕ ПОЛОЖЕНИЯ
+8.1. Дата последнего обновления отображается внизу экрана правил.
+8.2. Официальный канал поддержки: @flux_official.`;
+
 export default function TermsScreen({ onAccept, onClose, isModal = false }: TermsScreenProps) {
   const { profile } = useAuth();
-  
-  const defaultText = "Добро пожаловать в Flux!\n\n1. Уважайте других пользователей и не спамьте.\n2. Запрещено распространение незаконного контента.\n3. Аккаунты нарушителей будут заблокированы.\n4. Мы используем сквозное шифрование для вашей безопасности.\n5. Вывод внутренней валюты невозможен.\n6. Администрация вправе вносить изменения в работу сервиса.";
 
-  const [termsText, setTermsText] = useState('Загрузка...');
+  const [termsText, setTermsText] = useState(DEFAULT_TERMS);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState('');
+  const [editValue, setEditValue] = useState(DEFAULT_TERMS);
   const [isSaving, setIsSaving] = useState(false);
-  
-  const [showModal, setShowModal] = useState(isModal);
+
+  const [showFullScreenModal, setShowFullScreenModal] = useState(false);
   const [isChecked, setIsChecked] = useState(false);
 
-  const isAdmin = profile?.is_admin;
+  const isAdmin = !!profile?.is_admin;
 
-  // Загружаем текст правил из БД
   useEffect(() => {
+    let cancelled = false;
     const fetchTerms = async () => {
       try {
-        const { data, error } = await supabase.from('app_settings').select('*').eq('key', 'terms_text').maybeSingle();
-        
-        if (data && data.value) {
+        const { data } = await supabase
+          .from('app_settings')
+          .select('*')
+          .eq('key', 'terms_text')
+          .maybeSingle();
+
+        if (!cancelled && data?.value) {
           setTermsText(data.value);
           setEditValue(data.value);
           if (data.updated_at) {
-            setLastUpdated(new Date(data.updated_at).toLocaleString('ru-RU', { 
-              day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
-            }));
+            setLastUpdated(
+              new Date(data.updated_at).toLocaleString('ru-RU', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            );
           }
-        } else {
-          // ✅ Если в базе пусто или ошибка — ставим текст по умолчанию
-          setTermsText(defaultText);
-          setEditValue(defaultText);
         }
-      } catch (err) {
-        setTermsText(defaultText);
-        setEditValue(defaultText);
+      } catch {
+        // fallback остаётся DEFAULT_TERMS
       }
     };
     fetchTerms();
+    return () => { cancelled = true; };
   }, []);
 
-  // Сохранение изменений (Только для админа)
   const handleSave = async () => {
     setIsSaving(true);
     const now = new Date().toISOString();
     try {
-      await supabase.from('app_settings').update({ value: editValue, updated_at: now }).eq('key', 'terms_text');
+      await supabase
+        .from('app_settings')
+        .update({ value: editValue, updated_at: now })
+        .eq('key', 'terms_text');
+
       setTermsText(editValue);
-      setLastUpdated(new Date(now).toLocaleString('ru-RU', { 
-        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' 
-      }));
-    } catch (err) {
-      alert('Ошибка сохранения правил');
+      setLastUpdated(
+        new Date(now).toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      );
+    } catch (err: any) {
+      alert('Ошибка сохранения правил: ' + (err?.message || 'неизвестно'));
+    } finally {
+      setIsEditing(false);
+      setIsSaving(false);
     }
-    setIsEditing(false);
-    setIsSaving(false);
   };
 
   const handleAccept = () => {
     if (!isChecked && !isModal) return;
     localStorage.setItem('flux_terms_accepted', 'true');
-    if (onAccept) onAccept();
+    onAccept?.();
   };
 
-  // Если это модалка из настроек и она закрыта — ничего не рендерим
-  if (isModal && !showModal) return null;
+  // ============================================
+  // ОБЩИЙ КОНТЕНТ ПРАВИЛ (используется в модалке и в полноэкранном режиме)
+  // ============================================
+  const renderTermsBody = () => (
+    <>
+      <div className="p-4 border-b border-white/10 flex justify-between items-center bg-[#1a1a1a] sticky top-0 z-10">
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          Правила и Соглашение
+          {isAdmin && (
+            <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full">Admin</span>
+          )}
+        </h2>
+        <div className="flex gap-2">
+          {isAdmin && !isEditing && (
+            <button
+              onClick={() => {
+                setEditValue(termsText);
+                setIsEditing(true);
+              }}
+              className="p-2 bg-blue-500/20 text-blue-400 rounded-full hover:bg-blue-500/30 transition-colors"
+            >
+              <EditIcon size={18} />
+            </button>
+          )}
+          {!isModal && (
+            <button
+              onClick={() => setShowFullScreenModal(false)}
+              className="p-2 bg-white/5 rounded-full text-white hover:bg-white/10"
+            >
+              <XIcon size={20} />
+            </button>
+          )}
+          {isModal && (
+            <button
+              onClick={onClose}
+              className="p-2 bg-white/5 rounded-full text-white hover:bg-white/10"
+            >
+              <XIcon size={20} />
+            </button>
+          )}
+        </div>
+      </div>
 
-  // ✅ РЕЖИМ МОДАЛКИ (Открывается из настроек)
+      <div className="p-6 overflow-y-auto text-gray-300 text-sm space-y-4 leading-relaxed flex-1">
+        {isEditing ? (
+          <textarea
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            className="w-full h-64 p-4 bg-black/50 border border-white/20 rounded-xl text-white outline-none resize-none font-mono text-sm"
+          />
+        ) : (
+          <div className="whitespace-pre-wrap">{termsText}</div>
+        )}
+
+        <div className="mt-8 pt-4 border-t border-white/10 flex flex-col items-center gap-2">
+          {lastUpdated && (
+            <p className="text-xs text-gray-500 flex items-center gap-1">
+              <VerifiedIcon size={14} className="text-gray-500" />
+              Последнее редактирование: {lastUpdated}
+            </p>
+          )}
+          {isEditing && (
+            <div className="flex gap-2 w-full max-w-xs mt-2">
+              <button
+                onClick={() => setIsEditing(false)}
+                className="flex-1 py-2 rounded-xl bg-white/10 text-white font-bold"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={isSaving}
+                className="flex-1 py-2 rounded-xl bg-blue-500 text-white font-bold disabled:opacity-50"
+              >
+                {isSaving ? 'Сохранение...' : 'Сохранить'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
+  // ============================================
+  // РЕЖИМ МОДАЛКИ (из настроек) — рендерим всегда, без условий
+  // ============================================
   if (isModal) {
     return (
       <AnimatePresence>
-        <motion.div 
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           className="fixed inset-0 z-[999999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm"
           onClick={onClose}
         >
-          <motion.div 
-            initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-            className="w-full max-w-2xl bg-[#1a1a1a] border border-white/10 rounded-3xl overflow-hidden flex flex-col max-h-[85vh]"
-            onClick={e => e.stopPropagation()}
+          <motion.div
+            initial={{ scale: 0.9, y: 20 }}
+            animate={{ scale: 1, y: 0 }}
+            exit={{ scale: 0.9, y: 20 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+            className="w-full max-w-2xl bg-[#1a1a1a] border border-white/10 rounded-3xl overflow-hidden flex flex-col max-h-[85vh] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b border-white/10 flex justify-between items-center bg-[#1a1a1a] sticky top-0 z-10">
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                Правила и Соглашение
-                {isAdmin && <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full">Admin</span>}
-              </h2>
-              <div className="flex gap-2">
-                {isAdmin && !isEditing && (
-                  <button onClick={() => setIsEditing(true)} className="p-2 bg-blue-500/20 text-blue-400 rounded-full hover:bg-blue-500/30 transition-colors">
-                    <EditIcon size={18} />
-                  </button>
-                )}
-                <button onClick={onClose} className="p-2 bg-white/5 rounded-full text-white hover:bg-white/10"><XIcon size={20} /></button>
-              </div>
-            </div>
-
-            <div className="p-6 overflow-y-auto text-gray-300 text-sm space-y-4 leading-relaxed flex-1">
-              {isEditing ? (
-                <textarea 
-                  value={editValue}
-                  onChange={e => setEditValue(e.target.value)}
-                  className="w-full h-64 p-4 bg-black/50 border border-white/20 rounded-xl text-white outline-none resize-none font-mono text-sm"
-                />
-              ) : (
-                <div className="whitespace-pre-wrap">{termsText}</div>
-              )}
-              
-              <div className="mt-8 pt-4 border-t border-white/10 flex flex-col items-center gap-2">
-                {lastUpdated && (
-                  <p className="text-xs text-gray-500 flex items-center gap-1">
-                    <VerifiedIcon size={14} className="text-gray-500" />
-                    Последнее редактирование: {lastUpdated}
-                  </p>
-                )}
-                {isEditing && (
-                  <div className="flex gap-2 w-full max-w-xs mt-2">
-                    <button onClick={() => setIsEditing(false)} className="flex-1 py-2 rounded-xl bg-white/10 text-white font-bold">Отмена</button>
-                    <button onClick={handleSave} disabled={isSaving} className="flex-1 py-2 rounded-xl bg-blue-500 text-white font-bold disabled:opacity-50">
-                      {isSaving ? 'Сохранение...' : 'Сохранить'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            {renderTermsBody()}
           </motion.div>
         </motion.div>
       </AnimatePresence>
     );
   }
 
-  // ✅ РЕЖИМ ПЕРВОГО ВХОДА (Полноэкранный)
+  // ============================================
+  // РЕЖИМ ПЕРВОГО ВХОДА (полноэкранный)
+  // ============================================
   return (
-    <div className="h-[100dvh] w-full flex flex-col items-center justify-center p-6 relative overflow-hidden" style={{ background: 'var(--app-bg)' }}>
-      
-      {/* Декоративный фон */}
-      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-500/20 rounded-full blur-3xl"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-500/20 rounded-full blur-3xl"></div>
+    <div
+      className="h-[100dvh] w-full flex flex-col items-center justify-center p-6 relative overflow-hidden"
+      style={{ background: 'var(--app-bg)' }}
+    >
+      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-500/20 rounded-full blur-3xl" />
+      <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-500/20 rounded-full blur-3xl" />
 
       <div className="z-10 w-full max-w-md bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 flex flex-col items-center text-center shadow-2xl">
         <div className="w-16 h-16 bg-blue-500 rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-blue-500/30">
@@ -157,29 +269,31 @@ export default function TermsScreen({ onAccept, onClose, isModal = false }: Term
 
         <h1 className="text-2xl font-bold text-white mb-2">Добро пожаловать в Flux</h1>
         <p className="text-gray-400 text-sm mb-8">
-          Прежде чем начать общение, пожалуйста, ознакомьтесь с правилами и условиями использования нашего приложения.
+          Прежде чем начать общение, пожалуйста, ознакомьтесь с правилами и условиями
+          использования нашего приложения.
         </p>
 
-        <button 
-          onClick={() => setShowModal(true)}
+        <button
+          onClick={() => setShowFullScreenModal(true)}
           className="text-blue-400 font-medium underline mb-6 hover:text-blue-300 transition-colors"
         >
           Читать полные правила и соглашение
         </button>
 
         <label className="flex items-start gap-3 cursor-pointer mb-8 text-left">
-          <input 
-            type="checkbox" 
+          <input
+            type="checkbox"
             checked={isChecked}
             onChange={(e) => setIsChecked(e.target.checked)}
             className="mt-1 w-5 h-5 rounded border-gray-600 text-blue-500 focus:ring-blue-500 focus:ring-offset-gray-900 bg-gray-800"
           />
           <span className="text-sm text-gray-300 select-none">
-            Я прочитал(а) и полностью согласен(на) с условиями использования и политикой конфиденциальности.
+            Я прочитал(а) и полностью согласен(на) с условиями использования и политикой
+            конфиденциальности.
           </span>
         </label>
 
-        <button 
+        <button
           onClick={handleAccept}
           disabled={!isChecked}
           className="w-full py-4 rounded-xl font-bold text-white bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
@@ -188,66 +302,31 @@ export default function TermsScreen({ onAccept, onClose, isModal = false }: Term
         </button>
       </div>
 
-      {/* Вложенная модалка для чтения правил */}
       <AnimatePresence>
-        {showModal && (
-          <motion.div 
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        {showFullScreenModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             className="fixed inset-0 z-[999999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm"
-            onClick={() => setShowModal(false)}
+            onClick={() => setShowFullScreenModal(false)}
           >
-            <motion.div 
-              initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-              className="w-full max-w-2xl bg-[#1a1a1a] border border-white/10 rounded-3xl overflow-hidden flex flex-col max-h-[85vh]"
-              onClick={e => e.stopPropagation()}
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+              className="w-full max-w-2xl bg-[#1a1a1a] border border-white/10 rounded-3xl overflow-hidden flex flex-col max-h-[85vh] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-4 border-b border-white/10 flex justify-between items-center bg-[#1a1a1a] sticky top-0 z-10">
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  Правила и Соглашение
-                  {isAdmin && <span className="text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full">Admin</span>}
-                </h2>
-                <div className="flex gap-2">
-                  {isAdmin && !isEditing && (
-                    <button onClick={() => setIsEditing(true)} className="p-2 bg-blue-500/20 text-blue-400 rounded-full hover:bg-blue-500/30 transition-colors">
-                      <EditIcon size={18} />
-                    </button>
-                  )}
-                  <button onClick={() => setShowModal(false)} className="p-2 bg-white/5 rounded-full text-white hover:bg-white/10"><XIcon size={20} /></button>
-                </div>
-              </div>
-              
-              <div className="p-6 overflow-y-auto text-gray-300 text-sm space-y-4 leading-relaxed flex-1">
-                {isEditing ? (
-                  <textarea 
-                    value={editValue}
-                    onChange={e => setEditValue(e.target.value)}
-                    className="w-full h-64 p-4 bg-black/50 border border-white/20 rounded-xl text-white outline-none resize-none font-mono text-sm"
-                  />
-                ) : (
-                  <div className="whitespace-pre-wrap">{termsText}</div>
-                )}
-                
-                <div className="mt-8 pt-4 border-t border-white/10 flex flex-col items-center gap-2">
-                  {lastUpdated && (
-                    <p className="text-xs text-gray-500 flex items-center gap-1">
-                      <VerifiedIcon size={14} className="text-gray-500" />
-                      Последнее редактирование: {lastUpdated}
-                    </p>
-                  )}
-                  {isEditing && (
-                    <div className="flex gap-2 w-full max-w-xs mt-2">
-                      <button onClick={() => setIsEditing(false)} className="flex-1 py-2 rounded-xl bg-white/10 text-white font-bold">Отмена</button>
-                      <button onClick={handleSave} disabled={isSaving} className="flex-1 py-2 rounded-xl bg-blue-500 text-white font-bold disabled:opacity-50">
-                        {isSaving ? 'Сохранение...' : 'Сохранить'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
+              {renderTermsBody()}
 
               <div className="p-4 border-t border-white/10 bg-[#1a1a1a]">
-                <button 
-                  onClick={() => { setIsChecked(true); setShowModal(false); }} 
+                <button
+                  onClick={() => {
+                    setIsChecked(true);
+                    setShowFullScreenModal(false);
+                  }}
                   className="w-full py-3 rounded-xl font-bold text-white bg-white/10 hover:bg-white/20 transition-colors"
                 >
                   Я прочитал и согласен
