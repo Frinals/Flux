@@ -529,3 +529,41 @@ textarea {
   0%, 100% { transform: translateY(0) rotate(-12deg); }
   50% { transform: translateY(-10%) rotate(-12deg); }
 }
+/* ============================================================
+   ФИКС: некрасивые квадраты вокруг инпутов и выделение текста
+   ============================================================ */
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+input, textarea, select, [contenteditable] {
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input:focus, textarea:focus, select:focus {
+  outline: none !important;
+  box-shadow: none;
+  -webkit-focus-ring-color: transparent;
+}
+
+input::-moz-focus-inner,
+button::-moz-focus-inner {
+  border: 0;
+  padding: 0;
+}
+
+/* Сообщения нельзя выделять — только через контекстное меню */
+.no-select, .no-select * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+/* В инпутах выделять можно */
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
