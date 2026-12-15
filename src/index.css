@@ -567,3 +567,78 @@ input, textarea {
   user-select: text;
   -webkit-user-select: text;
 }
+/* ============================================================
+   НОВЫЕ ТЕМЫ
+   ============================================================ */
+[data-theme="matrix"] {
+  --app-bg: #000a00;
+  --app-surface: rgba(0, 30, 0, 0.7);
+  --app-text: #00ff41;
+  --app-text-muted: #008f11;
+  --app-border: rgba(0, 255, 65, 0.3);
+  --app-accent: #00ff41;
+  color-scheme: dark;
+}
+
+[data-theme="aurora"] {
+  --app-bg: #0a0e1a;
+  --app-surface: rgba(20, 40, 60, 0.7);
+  --app-text: #e0f7ff;
+  --app-text-muted: #7dd3fc;
+  --app-border: rgba(56, 189, 248, 0.3);
+  --app-accent: #22d3ee;
+  color-scheme: dark;
+}
+
+[data-theme="sunset"] {
+  --app-bg: #1a0a1f;
+  --app-surface: rgba(60, 20, 40, 0.7);
+  --app-text: #ffe4e6;
+  --app-text-muted: #fb7185;
+  --app-border: rgba(251, 113, 133, 0.3);
+  --app-accent: #f43f5e;
+  color-scheme: dark;
+}
+
+/* ============================================================
+   РЕЖИМ БЕЗ АНИМАЦИЙ (для слабых устройств)
+   ============================================================ */
+.no-animations *,
+.no-animations *::before,
+.no-animations *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+.no-animations .snow-container,
+.no-animations .cobweb-full {
+  display: none !important;
+}
+
+/* ============================================================
+   РАЗМЕР ШРИФТА СООБЩЕНИЙ
+   ============================================================ */
+:root {
+  --msg-font-size: 15px;
+}
+
+/* ============================================================
+   СТИЛЬ ПУЗЫРЕЙ
+   ============================================================ */
+[data-bubble="classic"] .msg-bubble {
+  border-radius: 8px !important;
+}
+
+/* ============================================================
+   ФИКС КВАДРАТОВ ВОКРУГ ПОЛЕЙ
+   ============================================================ */
+input, textarea, select {
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input:focus, textarea:focus, select:focus {
+  outline: none !important;
+  box-shadow: none;
+}
