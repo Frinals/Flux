@@ -14,10 +14,30 @@ jobs:
           ref: gh-pages
           path: dist
 
-      - name: Диагностика поверх интерфейса
+      - name: Переписываем пути для APK
         run: |
           rm -rf dist/.git
-          node -e 'const fs=require("fs");let h=fs.readFileSync("dist/index.html","utf8");const s="<script>function sh(t){var p=document.createElement(\"pre\");p.style.cssText=\"position:fixed;top:0;left:0;z-index:2147483647;background:#000;color:#f66;padding:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;max-width:100vw\";p.textContent=t;document.body.appendChild(p);}window.addEventListener(\"error\",function(e){sh(\"НЕ ЗАГРУЗИЛСЯ: \"+((e.target&&e.target.src)||e.message));},true);window.addEventListener(\"unhandledrejection\",function(e){sh(\"ОШИБКА: \"+e.reason);});fetch(\"https://rfyoppahitaowytolykx.supabase.co/auth/v1/health\",{headers:{apikey:\"sb_publishable_9PkdfGVN7URBny2VCvO7hA_J3x-9O8X\"}}).then(function(r){sh(\"СВЯЗЬ С SUPABASE: OK, статус \"+r.status)}).catch(function(e){sh(\"СВЯЗЬ С SUPABASE: СБОЙ \"+e)});<\/script>";fs.writeFileSync("dist/index.html",h.replace("</head>",s+"</head>"))'
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            function walk(dir) {
+              for (const f of fs.readdirSync(dir)) {
+                const p = path.join(dir, f);
+                const st = fs.statSync(p);
+                if (st.isDirectory()) walk(p);
+                else if (/\.(html|js|css)$/.test(f)) {
+                  let t = fs.readFileSync(p, "utf8");
+                  let n = t.split("/Fluxgrams/").join("./");
+                  if (n !== t) { fs.writeFileSync(p, n); console.log("fixed:", p); }
+                }
+              }
+            }
+            walk("dist");
+          '
+
+      - name: Диагностика поверх интерфейса
+        run: |
+          node -e 'const fs=require("fs");let h=fs.readFileSync("dist/index.html","utf8");const s="<script>function sh(t){var p=document.createElement(\"pre\");p.style.cssText=\"position:fixed;top:0;left:0;z-index:2147483647;background:#000;color:#6f6;padding:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;max-width:100vw\";p.textContent=t;document.body.appendChild(p);}window.addEventListener(\"error\",function(e){sh(\"НЕ ЗАГРУЗИЛСЯ: \"+((e.target&&e.target.src)||e.message));},true);window.addEventListener(\"unhandledrejection\",function(e){sh(\"ОШИБКА: \"+e.reason);});fetch(\"https://rfyoppahitaowytolykx.supabase.co/auth/v1/health\",{headers:{apikey:\"sb_publishable_9PkdfGVN7URBny2VCvO7hA_J3x-9O8X\"}}).then(function(r){sh(\"СВЯЗЬ С SUPABASE: OK, статус \"+r.status)}).catch(function(e){sh(\"СВЯЗЬ С SUPABASE: СБОЙ \"+e)});<\/script>";fs.writeFileSync("dist/index.html",h.replace("</head>",s+"</head>"))'
 
       - uses: actions/setup-java@v4
         with:
