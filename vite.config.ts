@@ -24,8 +24,9 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.SUPABASE_ANON_KEY': JSON.stringify(supabaseKey),
     },
 
-    // Умные пути: для ветки dev - /dev/, для main - корень (без изменений)
-    base: process.env.GITHUB_REF === 'refs/heads/dev' ? '/Fluxgrams/dev/' : '/Fluxgrams/',
+    // Относительные пути: работают при любом имени репозитория
+    // и в любой подпапке — переименования больше не ломают сайт
+    base: './',
 
     resolve: {
       alias: {
