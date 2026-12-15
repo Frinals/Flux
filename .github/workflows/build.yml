@@ -16,6 +16,13 @@ jobs:
           node-version: '20'
       - run: npm install
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      - run: ls -la dist
+      - name: Показ ошибок на экране (диагностика)
+        run: |
+          node -e 'const fs=require("fs");let h=fs.readFileSync("dist/index.html","utf8");const s="<script>window.addEventListener(\"error\",function(e){var p=document.createElement(\"pre\");p.style.cssText=\"padding:24px;white-space:pre-wrap;word-break:break-all;font-size:13px\";p.textContent=\"ОШИБКА: \"+(e.error&&e.error.stack||e.message);document.body.appendChild(p);});window.addEventListener(\"unhandledrejection\",function(e){var p=document.createElement(\"pre\");p.textContent=\"ОШИБКА: \"+e.reason;document.body.appendChild(p);});</script>";fs.writeFileSync("dist/index.html",h.replace("</head>",s+"</head>"))'
       - run: rm -f capacitor.config.ts
       - run: echo '{"appId":"com.fluxgrams.app","appName":"Fluxgrams","webDir":"dist"}' > capacitor.config.json
       - run: npm install @capacitor/core @capacitor/cli @capacitor/android
