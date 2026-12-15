@@ -16,8 +16,9 @@ jobs:
           node-version: '20'
       - run: npm install
       - run: npm run build
+      - run: rm -f capacitor.config.ts
+      - run: echo '{"appId":"com.fluxgrams.app","appName":"Fluxgrams","webDir":"dist"}' > capacitor.config.json
       - run: npm install @capacitor/core @capacitor/cli @capacitor/android
-      - run: npx cap init "Fluxgrams" "com.fluxgrams.app" --web-dir dist
       - run: npx cap add android
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
