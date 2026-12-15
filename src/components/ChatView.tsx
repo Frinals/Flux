@@ -8,7 +8,7 @@ import { encryptFor, decryptFrom } from '@/lib/crypto';
 import {
   BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon,
   TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon,
-  PlayIcon, PauseIcon, MicIcon, LockIcon,
+  PlayIcon, PauseIcon, MicIcon, LockIcon, SearchIcon,
 } from '@/components/Icons';
 import GiftAnimation, { GiftType } from './GiftAnimation';
 import CircleRecorder from './CircleRecorder';
@@ -23,14 +23,29 @@ const GIFT_DATA: Record<GiftType, { name: string; price: number; currency: 'leaf
   football: { name: 'Мяч', price: 2.0, currency: 'flc' },
 };
 
+const DECRYPT_ERRORS = ['[нет ключа]', '[не удалось расшифровать]'];
+const isDecryptError = (s: string) =>
+  DECRYPT_ERRORS.includes(s) || s.startsWith('[не удалось') || s.startsWith('[нет ключа');
+
 // ============================================================
-// АУДИО-ПЛЕЕР
+// АУДИО-ПЛЕЕР (с волной)
 // ============================================================
 const CustomAudioPlayer = memo(function CustomAudioPlayer({ url, title }: { url: string; title?: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bars, setBars] = useState<number[]>([]);
   const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    // Псевдо-волна — рандомная, но детерминированная от URL
+    const seed = url.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    const arr = Array.from({ length: 32 }, (_, i) => {
+      const v = Math.sin(seed * (i + 1) * 0.7) * 0.5 + 0.5;
+      return 0.3 + v * 0.7;
+    });
+    setBars(arr);
+  }, [url]);
 
   const togglePlay = async () => {
     const a = audioRef.current;
@@ -63,20 +78,22 @@ const CustomAudioPlayer = memo(function CustomAudioPlayer({ url, title }: { url:
         {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} className="ml-0.5" />}
       </button>
       <div className="flex-1 min-w-0">
-        {title && <p className="text-xs text-white/80 truncate mb-1">{title}</p>}
-        <div className="h-1.5 bg-white/20 rounded-full w-full relative cursor-pointer group"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const p = (e.clientX - rect.left) / rect.width;
-            if (audioRef.current) audioRef.current.currentTime = p * audioRef.current.duration;
-          }}
-        >
-          <div className="absolute top-0 left-0 h-full rounded-full"
-            style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #60a5fa, #a855f7)' }} />
-          <div className="absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
-            style={{ left: `calc(${pct}% - 6px)` }} />
+        {title && <p className="text-xs text-white/90 font-medium truncate mb-1.5">{title}</p>}
+        <div className="flex items-center gap-[2px] h-8 relative">
+          {bars.map((h, i) => (
+            <div
+              key={i}
+              className="flex-1 rounded-full transition-all duration-150"
+              style={{
+                height: `${h * 100}%`,
+                background: (i / bars.length) * 100 <= pct
+                  ? 'linear-gradient(to top, #60a5fa, #a855f7)'
+                  : 'rgba(255,255,255,0.2)',
+              }}
+            />
+          ))}
         </div>
-        <div className="flex justify-between text-[10px] text-white/60 mt-1">
+        <div className="flex justify-between text-[10px] text-white/60 mt-1.5">
           <span>{fmt(progress)}</span>
           <span>{fmt(duration)}</span>
         </div>
@@ -200,11 +217,39 @@ const DateSeparator = memo(function DateSeparator({ date }: { date: string }) {
   else label = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 
   return (
-    <div className="flex justify-center my-3 w-full">
-      <span className="text-[11px] font-semibold text-white/60 bg-white/10 px-3 py-1 rounded-full backdrop-blur-sm">
+    <div className="flex items-center gap-3 my-4 w-full">
+      <div className="flex-1 h-px bg-white/10" />
+      <span className="text-[11px] font-semibold text-white/60 bg-white/5 px-3 py-1 rounded-full backdrop-blur-sm border border-white/5">
         {label}
       </span>
+      <div className="flex-1 h-px bg-white/10" />
     </div>
+  );
+});
+
+// ============================================================
+// ЛЕТЯЩЕЕ СЕРДЦЕ (double-tap)
+// ============================================================
+const FlyingHeart = memo(function FlyingHeart({ x, y, onDone }: { x: number; y: number; onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 800);
+    return () => clearTimeout(t);
+  }, [onDone]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.3, x, y: y - 20 }}
+      animate={{
+        opacity: [0, 1, 1, 0],
+        scale: [0.3, 1.4, 1.8, 2],
+        y: y - 120,
+      }}
+      transition={{ duration: 0.8, ease: 'easeOut' }}
+      className="fixed z-[100000] pointer-events-none text-5xl select-none"
+      style={{ left: 0, top: 0 }}
+    >
+      ❤️
+    </motion.div>
   );
 });
 
@@ -328,29 +373,41 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [giftType, setGiftType] = useState<GiftType>('heart');
   const [isSendingGift, setIsSendingGift] = useState(false);
   const [giftTab, setGiftTab] = useState<'leaf' | 'flc'>('leaf');
-  const [showVerifiedModal, setShowVerifiedModal] = useState(false);
   const [viewingMedia, setViewingMedia] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showCircleRecorder, setShowCircleRecorder] = useState(false);
 
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
-  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
-  const voiceChunks = useRef<Blob[]>([]);
+  const [recordingTime, setRecordingTime] = useState(0);
 
   const [showScrollBtn, setShowScrollBtn] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [flyingHearts, setFlyingHearts] = useState<{ id: string; x: number; y: number }[]>([]);
+
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunks = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<any>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const animatedIds = useRef<Set<string>>(new Set());
+  const initialScrollDone = useRef(false);
+  const userScrolled = useRef(false);
 
   const isChannel = group?.type === 'channel';
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = (!group || !isChannel || isCreator) && !profile?.is_banned;
 
-  // Черновик — сохраняем/загружаем
+  // ============================================================
+  // ЧЕРНОВИК
+  // ============================================================
   const draftKey = `draft_${chatId || group?.id || 'none'}`;
   useEffect(() => {
     const saved = localStorage.getItem(draftKey);
@@ -362,7 +419,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     else localStorage.removeItem(draftKey);
   }, [input, draftKey]);
 
-  // Статус собеседника
+  // ============================================================
+  // СТАТУС СОБЕСЕДНИКА
+  // ============================================================
   useEffect(() => {
     if (group || !peer?.last_seen) { if (group) setPeerStatus(''); return; }
     const check = () => {
@@ -375,7 +434,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     return () => clearInterval(int);
   }, [peer, group]);
 
-  // Загрузка сообщений — последние 50
+  // ============================================================
+  // ЗАГРУЗКА СООБЩЕНИЙ
+  // ============================================================
   const loadData = useCallback(async () => {
     setLoading(true);
     const query = supabase.from('messages').select('*').order('created_at', { ascending: false }).limit(50);
@@ -392,7 +453,10 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               const otherId = msg.sender_id === user?.id ? (group ? group.id : peer?.id) : msg.sender_id;
               if (!group && msg.content.startsWith('enc:')) {
                 const dec = await decryptFrom(user!.id, otherId, msg.content);
-                return { ...msg, content: dec.includes('не удалось') ? '🔒 Сообщение защищено' : dec };
+                if (isDecryptError(dec)) {
+                  return { ...msg, content: '', _protected: true };
+                }
+                return { ...msg, content: dec };
               }
             } catch {}
           }
@@ -417,7 +481,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setLoading(false);
   }, [chatId, group, peer, user]);
 
-  // Читаем last_read собеседника для галочек
+  // Читаем last_read собеседника
   useEffect(() => {
     if (!chatId || !user) return;
     const loadChat = async () => {
@@ -430,7 +494,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     loadChat();
   }, [chatId, user, messages.length]);
 
-  // Realtime + реакции
+  // ============================================================
+  // REALTIME
+  // ============================================================
   useEffect(() => {
     loadData();
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
@@ -444,7 +510,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           let newMsg = payload.new as any;
           if (newMsg.content && newMsg.content.startsWith('enc:') && !group) {
             const dec = await decryptFrom(user!.id, newMsg.sender_id === user?.id ? peer?.id : newMsg.sender_id, newMsg.content);
-            newMsg.content = dec.includes('не удалось') ? '🔒 Сообщение защищено' : dec;
+            newMsg.content = isDecryptError(dec) ? '' : dec;
+            if (isDecryptError(dec)) newMsg._protected = true;
           }
           setMessages((prev) => prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]);
         }
@@ -475,28 +542,78 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     return () => { supabase.removeChannel(channel); };
   }, [loadData, chatId, group, peer, user]);
 
-  // Автоскролл только если уже внизу
+  // ============================================================
+  // ✅ ФИКС СКРОЛЛА — прыжок к последнему сообщению при заходе
+  // ============================================================
   useEffect(() => {
+    if (loading || messages.length === 0 || initialScrollDone.current) return;
+
     const el = messagesContainerRef.current;
     if (!el) return;
-    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (distFromBottom < 200) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+
+    let cancelled = false;
+    let frames = 0;
+    const maxFrames = 60; // ~1 секунда (60fps)
+
+    const tick = () => {
+      if (cancelled || initialScrollDone.current) return;
+      if (userScrolled.current) {
+        initialScrollDone.current = true;
+        return;
+      }
+
+      el.scrollTop = el.scrollHeight;
+      frames++;
+
+      if (frames >= maxFrames) {
+        initialScrollDone.current = true;
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+
+    return () => { cancelled = true; };
+  }, [loading, messages.length]);
+
+  // ============================================================
+  // ПЛАВНЫЙ АВТОСКРОЛЛ ПРИ НОВЫХ СООБЩЕНИЯХ
+  // ============================================================
+  useEffect(() => {
+    if (!initialScrollDone.current) return;
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (dist < 200) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     }
   }, [messages.length]);
 
+  // ============================================================
+  // ХЕНДЛЕР СКРОЛЛА
+  // ============================================================
   const handleScroll = () => {
     const el = messagesContainerRef.current;
     if (!el) return;
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowScrollBtn(dist > 300);
+    setShowScrollBtn(dist > 300 && initialScrollDone.current);
+  };
+
+  const handleUserTouch = () => {
+    if (initialScrollDone.current) userScrolled.current = true;
   };
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     setShowScrollBtn(false);
   };
 
+  // ============================================================
+  // РЕАКЦИИ
+  // ============================================================
   const handleReact = async (msgId: string, emoji: string) => {
     if (!user) return;
     setReactionMenuMsgId(null);
@@ -508,6 +625,17 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
+  // Двойной тап — сердце + анимация
+  const handleDoubleTap = (msgId: string, e: React.MouseEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const heartId = `h-${Date.now()}`;
+    setFlyingHearts((prev) => [...prev, { id: heartId, x: rect.left + rect.width / 2 - 25, y: rect.top }]);
+    handleReact(msgId, '❤️');
+  };
+
+  // ============================================================
+  // ОТПРАВКА
+  // ============================================================
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
@@ -517,7 +645,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
     if (isEditing && selectedMsg) {
       let enc = text;
-      if (!group && peer) enc = await encryptFor(user.id, peer.id, text);
+      if (!group && peer) {
+        try {
+          const r = await encryptFor(user.id, peer.id, text);
+          if (r.startsWith('enc:')) enc = r;
+        } catch {}
+      }
       await supabase.from('messages').update({ content: enc }).eq('id', selectedMsg.id);
       setIsEditing(false);
       setSelectedMsg(null);
@@ -571,12 +704,11 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
 
     // Отмечаем прочитанным
-    if (chatId && peer) {
-      const field = peer.id === user.id ? 'last_read_user2' : 'last_read_user1';
+    if (chatId && user) {
       const { data: chat } = await supabase.from('chats').select('user1_id').eq('id', chatId).maybeSingle();
       if (chat) {
-        const correctField = chat.user1_id === user.id ? 'last_read_user1' : 'last_read_user2';
-        await supabase.from('chats').update({ [correctField]: new Date().toISOString() }).eq('id', chatId);
+        const field = chat.user1_id === user.id ? 'last_read_user1' : 'last_read_user2';
+        await supabase.from('chats').update({ [field]: new Date().toISOString() }).eq('id', chatId);
       }
     }
   };
@@ -650,9 +782,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         }
         stream.getTracks().forEach((t) => t.stop());
         setIsRecordingVoice(false);
+        setRecordingTime(0);
+        if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       };
       recorder.start();
       setIsRecordingVoice(true);
+      setRecordingTime(0);
+      recordingTimerRef.current = setInterval(() => setRecordingTime((t) => t + 1), 1000);
     } catch { alert('Нет доступа к микрофону'); }
   };
 
@@ -660,6 +796,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     if (voiceRecorderRef.current && voiceRecorderRef.current.state === 'recording') {
       voiceRecorderRef.current.stop();
     }
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
   };
 
   const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -733,10 +870,27 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setSelectedMsg(null);
   };
 
+  // ============================================================
+  // ПОИСК
+  // ============================================================
+  const searchLower = searchQuery.trim().toLowerCase();
+  const isMatch = (msg: any) => searchLower && (msg.content || '').toLowerCase().includes(searchLower);
+
+  const filteredMessages = searchLower
+    ? messages.filter(isMatch)
+    : messages;
+
   return (
     <div className="flex flex-col h-[100dvh] overflow-hidden" style={{ background: 'var(--app-bg)' }}>
       <AnimatePresence>{showMediaPicker && <MediaPicker onClose={() => setShowMediaPicker(false)} onSend={handleMediaSend} />}</AnimatePresence>
       <AnimatePresence>{showCircleRecorder && <CircleRecorder onClose={() => setShowCircleRecorder(false)} onSend={handleCircleSend} />}</AnimatePresence>
+
+      {/* Летящие сердца */}
+      <AnimatePresence>
+        {flyingHearts.map((h) => (
+          <FlyingHeart key={h.id} x={h.x} y={h.y} onDone={() => setFlyingHearts((prev) => prev.filter((x) => x.id !== h.id))} />
+        ))}
+      </AnimatePresence>
 
       {/* Просмотр медиа */}
       <AnimatePresence>
@@ -762,43 +916,71 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </AnimatePresence>
 
       {/* Шапка */}
-      <div className="flex items-center justify-between px-3 py-3 border-b border-white/5 bg-[#0b0b0d]/80 backdrop-blur-xl z-30 sticky top-0 flex-shrink-0">
+      <div className="flex items-center justify-between px-3 py-3 border-b border-white/5 bg-[#0b0b0d]/95 backdrop-blur-xl z-30 sticky top-0 flex-shrink-0">
         <motion.button whileTap={{ scale: 0.9 }} onClick={onBack} className="p-2 rounded-full text-white">
           <BackIcon size={24} />
         </motion.button>
-        <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
-          <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-md ring-2 ring-white/10">
-            {(group ? group.avatar_url : peer?.avatar_url)
-              ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" />
-              : (group ? group.name?.[0] : peer?.display_name?.[0] || 'U')}
+
+        {showSearch ? (
+          <div className="flex-1 flex items-center gap-2 mx-2 bg-white/5 rounded-xl px-3 py-1.5">
+            <SearchIcon size={18} className="text-gray-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Поиск в чате..."
+              autoFocus
+              className="flex-1 bg-transparent text-white outline-none text-sm"
+            />
+            <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} className="text-gray-400 hover:text-white">
+              <XIcon size={18} />
+            </button>
           </div>
-          <div className="flex items-center gap-1">
-            <p className="font-semibold text-[14px] leading-tight text-white max-w-[180px] truncate">{group ? group.name : peer?.display_name || 'Пользователь'}</p>
-            {peer?.badge_type && peer.badge_type !== 'none' && <VerifiedIcon size={14} type={peer.badge_type} />}
+        ) : (
+          <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
+            <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-md ring-2 ring-white/10">
+              {(group ? group.avatar_url : peer?.avatar_url)
+                ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" />
+                : (group ? group.name?.[0] : peer?.display_name?.[0] || 'U')}
+            </div>
+            <div className="flex items-center gap-1">
+              <p className="font-semibold text-[14px] leading-tight text-white max-w-[180px] truncate">{group ? group.name : peer?.display_name || 'Пользователь'}</p>
+              {peer?.badge_type && peer.badge_type !== 'none' && <VerifiedIcon size={14} type={peer.badge_type} />}
+            </div>
+            {!group && (
+              <motion.p key={peerStatus} initial={{ opacity: 0.5 }} animate={{ opacity: 1 }}
+                className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}
+              >
+                {peerStatus}
+              </motion.p>
+            )}
           </div>
-          {!group && (
-            <motion.p key={peerStatus} initial={{ opacity: 0.5 }} animate={{ opacity: 1 }}
-              className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}
-            >
-              {peerStatus}
-            </motion.p>
-          )}
+        )}
+
+        <div className="flex items-center gap-1">
+          <motion.button whileTap={{ scale: 0.9 }} onClick={() => setShowSearch(!showSearch)} className="p-2 rounded-full text-blue-500">
+            <SearchIcon size={22} />
+          </motion.button>
+          {!group && peer?.id !== user?.id
+            ? <motion.button whileTap={{ scale: 0.9 }} onClick={() => onCall(peer)} className="p-2 rounded-full text-blue-500"><PhoneIcon size={22} /></motion.button>
+            : null}
         </div>
-        {!group && peer?.id !== user?.id
-          ? <motion.button whileTap={{ scale: 0.9 }} onClick={() => onCall(peer)} className="p-2 rounded-full text-blue-500"><PhoneIcon size={22} /></motion.button>
-          : <div className="w-10" />}
       </div>
 
       {/* Лента */}
       <div
         ref={messagesContainerRef}
+        onScroll={handleScroll}
+        onTouchStart={handleUserTouch}
+        onMouseDown={handleUserTouch}
         className="flex-1 overflow-y-auto overflow-x-hidden p-4 relative"
         onClick={() => setReactionMenuMsgId(null)}
-        onScroll={handleScroll}
       >
+        {/* Скелетоны */}
         {loading && messages.length === 0 && (
           <div className="flex flex-col gap-3">
-            {[...Array(5)].map((_, i) => (
+            {[...Array(6)].map((_, i) => (
               <div key={i} className={`flex ${i % 2 === 0 ? 'justify-start' : 'justify-end'} animate-pulse`}>
                 <div className={`h-12 rounded-3xl bg-white/5 ${i % 2 === 0 ? 'w-48' : 'w-32'}`} />
               </div>
@@ -806,8 +988,19 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           </div>
         )}
 
+        {/* Пустое состояние */}
+        {!loading && messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full text-center px-8">
+            <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mb-4">
+              <SendIcon size={40} className="text-white/30" />
+            </div>
+            <p className="text-white/70 font-medium">Нет сообщений</p>
+            <p className="text-white/40 text-sm mt-1">Начните переписку — отправьте первое сообщение</p>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2 relative z-10 w-full">
-          {messages.map((msg, idx) => {
+          {filteredMessages.map((msg, idx) => {
             const isMe = msg.sender_id === user?.id;
             const isGift = msg.content?.startsWith('[ПОДАРОК]:');
             let giftData: any = null;
@@ -826,15 +1019,30 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               : '';
 
             // Разделитель дат
-            const prevDate = idx > 0 ? new Date(messages[idx - 1].created_at).toDateString() : null;
+            const prevMsg = idx > 0 ? filteredMessages[idx - 1] : null;
+            const prevDate = prevMsg ? new Date(prevMsg.created_at).toDateString() : null;
             const currDate = msg.created_at ? new Date(msg.created_at).toDateString() : null;
             const showDate = currDate && currDate !== prevDate;
 
-            // Read receipt для личных чатов
+            // Группировка
+            const isFirstInGroup = !prevMsg || prevMsg.sender_id !== msg.sender_id ||
+              (new Date(msg.created_at).getTime() - new Date(prevMsg.created_at).getTime() > 60000);
+
+            const nextMsg = idx < filteredMessages.length - 1 ? filteredMessages[idx + 1] : null;
+            const isLastInGroup = !nextMsg || nextMsg.sender_id !== msg.sender_id ||
+              (new Date(nextMsg.created_at).getTime() - new Date(msg.created_at).getTime() > 60000);
+
+            // Read receipt
             const isRead = !group && chatId && peerLastRead && msg.created_at <= peerLastRead;
+
+            // Match search
+            const matched = searchLower && isMatch(msg);
 
             const shouldAnimate = !animatedIds.current.has(msg.id);
             if (shouldAnimate) animatedIds.current.add(msg.id);
+
+            // Верхний отступ для группировки
+            const groupGap = isFirstInGroup ? 'mt-3' : 'mt-1';
 
             return (
               <div key={msg.id} className="w-full">
@@ -844,7 +1052,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                   initial={shouldAnimate ? { opacity: 0, y: 8 } : false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2 }}
-                  className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} relative group mb-1 w-full`}
+                  className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} relative group ${groupGap} w-full`}
                 >
                   {isGift ? (
                     <div className="max-w-[80%] rounded-3xl p-4 shadow-xl border border-yellow-500/30 flex flex-col items-center bg-gradient-to-br from-yellow-900/40 to-black/40">
@@ -860,19 +1068,21 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                     <div className="relative group max-w-[85%]">
                       <div
                         onContextMenu={(e) => { e.preventDefault(); setReactionMenuMsgId(msg.id); }}
-                        onDoubleClick={() => handleReact(msg.id, '❤️')}
-                        className={`w-fit rounded-3xl shadow-md relative my-0.5 overflow-hidden ${
+                        onDoubleClick={(e) => handleDoubleTap(msg.id, e)}
+                        className={`w-fit rounded-2xl shadow-lg relative my-0.5 overflow-hidden transition-all ${
                           isMe
-                            ? 'rounded-br-md bg-gradient-to-br from-blue-500 to-blue-600 text-white ml-auto'
-                            : 'rounded-bl-md bg-[#1c1c1e] text-white border border-white/5'
+                            ? `rounded-br-md bg-gradient-to-br from-blue-500 to-indigo-600 text-white ml-auto`
+                            : `rounded-bl-md bg-[#1c1c1e] text-white border border-white/5`
                         } ${
                           msg.media_type === 'image' || msg.media_type === 'video' || msg.media_type === 'circle' || msg.media_type === 'audio'
                             ? 'p-1.5' : 'px-4 py-2.5'
-                        } ${msg.is_deleted ? 'italic opacity-50' : ''}`}
+                        } ${msg.is_deleted ? 'italic opacity-50' : ''} ${
+                          matched ? 'ring-2 ring-yellow-400/50' : ''
+                        }`}
                       >
-                        {/* ✅ Цитата reply */}
+                        {/* Ответ (цитата) */}
                         {msg.reply_preview && (
-                          <div className={`mb-1.5 pl-2 border-l-2 ${isMe ? 'border-white/50' : 'border-blue-400/60'} py-0.5`}>
+                          <div className={`mb-2 pl-2 border-l-2 ${isMe ? 'border-white/50' : 'border-blue-400/60'} py-0.5`}>
                             <p className={`text-[11px] font-semibold ${isMe ? 'text-white/80' : 'text-blue-400'}`}>
                               Ответ
                             </p>
@@ -884,15 +1094,15 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
                         {msg.media_type === 'image' && msg.media_url && (
                           <img src={msg.media_url} loading="lazy"
-                            className="rounded-2xl max-w-full max-h-60 object-cover cursor-pointer"
+                            className="rounded-xl max-w-full max-h-60 object-cover cursor-pointer"
                             onClick={() => { setViewingMedia(msg.media_url); setMediaType('image'); }}
                           />
                         )}
 
                         {msg.media_type === 'video' && msg.media_url && (
                           <div className="relative cursor-pointer" onClick={() => { setViewingMedia(msg.media_url); setMediaType('video'); }}>
-                            <video src={msg.media_url} className="rounded-2xl max-w-full max-h-60 object-cover" />
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-2xl">
+                            <video src={msg.media_url} className="rounded-xl max-w-full max-h-60 object-cover" />
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-xl">
                               <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md border border-white/20">▶</div>
                             </div>
                           </div>
@@ -906,17 +1116,28 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                           </div>
                         )}
 
-                        {msg.content && msg.media_type !== 'audio' && (
+                        {/* Защищённое сообщение (не расшифровалось) */}
+                        {msg._protected && (
+                          <div className="flex items-center gap-2 opacity-70 py-0.5">
+                            <LockIcon size={14} className="text-white/50" />
+                            <span className="text-[13px] italic text-white/70">Защищённое сообщение</span>
+                          </div>
+                        )}
+
+                        {/* Текст */}
+                        {!msg._protected && msg.content && msg.media_type !== 'audio' && (
                           <p className={`break-words break-all text-[15px] leading-relaxed ${
                             msg.media_type === 'image' || msg.media_type === 'video' || msg.media_type === 'circle'
                               ? 'px-2 pt-1 pb-0.5' : ''
                           }`}>
                             {msg.content}
-                            {time && (
+                            {isLastInGroup && time && (
                               <span className={`text-[10px] ml-1.5 ${isMe ? 'text-white/60' : 'text-white/40'}`}>
                                 {time}
                                 {isMe && !group && (
-                                  <span className="ml-1">{isRead ? '✓✓' : '✓'}</span>
+                                  <span className={`ml-1 ${isRead ? 'text-blue-200' : 'text-white/60'}`}>
+                                    {isRead ? '✓✓' : '✓'}
+                                  </span>
                                 )}
                               </span>
                             )}
@@ -924,23 +1145,28 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                         )}
                       </div>
 
+                      {/* Реакции */}
                       {Object.keys(groupedReacts).length > 0 && (
                         <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
                           {Object.entries(groupedReacts).map(([emoji, users]) => (
-                            <button key={emoji} onClick={(e) => { e.stopPropagation(); handleReact(msg.id, emoji); }}
+                            <motion.button
+                              key={emoji}
+                              whileTap={{ scale: 0.9 }}
+                              onClick={(e) => { e.stopPropagation(); handleReact(msg.id, emoji); }}
                               className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-all ${
                                 myReaction === emoji
-                                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]'
-                                  : 'bg-[#2a2a2a] border-white/10 text-gray-300 hover:bg-[#333]'
+                                  ? 'bg-blue-500/20 border-blue-500/50 text-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.4)]'
+                                  : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
                               }`}
                             >
                               <span>{emoji}</span>
                               {users.length > 1 && <span className="font-bold">{users.length}</span>}
-                            </button>
+                            </motion.button>
                           ))}
                         </div>
                       )}
 
+                      {/* Меню реакций */}
                       <AnimatePresence>
                         {reactionMenuMsgId === msg.id && (
                           <motion.div
@@ -982,7 +1208,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.8, y: 10 }}
             onClick={scrollToBottom}
-            className="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-blue-500 shadow-lg shadow-blue-500/40 flex items-center justify-center text-white active:scale-90 transition-transform"
+            className="fixed bottom-24 right-4 z-40 w-11 h-11 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/40 flex items-center justify-center text-white active:scale-90 transition-transform"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 5v14M19 12l-7 7-7-7" />
@@ -1003,7 +1229,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               className="rounded-3xl p-2 w-full max-w-xs bg-[#1c1c1e] border border-white/10 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* ✅ Новое: Ответить */}
               <button onClick={handleReply}
                 className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/5 rounded-2xl transition"
               >
@@ -1013,7 +1238,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                 Ответить
               </button>
 
-              {/* ✅ Новое: Копировать */}
               {selectedMsg.content && (
                 <button onClick={handleCopy}
                   className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/5 rounded-2xl transition"
@@ -1068,7 +1292,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                 </button>
               </div>
 
-              {/* Баланс */}
               <div className="flex justify-center gap-3 mb-4 text-xs">
                 <div className="px-3 py-1.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 font-bold">
                   🍃 {Number(profile?.leaf_balance ?? 0).toLocaleString()}
@@ -1164,7 +1387,24 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </AnimatePresence>
 
       {/* Панель ввода */}
-      <div className="p-3 pb-safe bg-[#0b0b0d]/95 backdrop-blur-xl border-t border-white/5 flex-shrink-0">
+      <div className="p-3 pb-safe bg-[#0b0b0d]/95 backdrop-blur-xl border-t border-white/5 flex-shrink-0 relative">
+        {/* Таймер записи голосового */}
+        <AnimatePresence>
+          {isRecordingVoice && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="absolute -top-12 left-1/2 -translate-x-1/2 bg-red-500 text-white px-4 py-1.5 rounded-full flex items-center gap-2 shadow-lg"
+            >
+              <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
+              <span className="text-sm font-bold tabular-nums">
+                00:{recordingTime.toString().padStart(2, '0')}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {profile?.is_banned ? (
           <div className="text-center p-3 bg-red-500/10 rounded-2xl border border-red-500/20">
             <p className="text-sm text-red-400 font-bold flex items-center justify-center gap-2">
@@ -1206,7 +1446,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
             <button
               onClick={isRecordingVoice ? stopVoiceRecord : startVoiceRecord}
-              className={`p-3 rounded-full flex-shrink-0 transition-all ${isRecordingVoice ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-800 text-gray-400'}`}
+              className={`p-3 rounded-full flex-shrink-0 transition-all ${isRecordingVoice ? 'bg-red-500 text-white' : 'bg-gray-800 text-gray-400'}`}
             >
               {isRecordingVoice ? <div className="w-4 h-4 bg-white rounded-sm" /> : <MicIcon size={20} />}
             </button>
@@ -1214,7 +1454,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             <button
               onClick={handleSend}
               className={`p-3 rounded-full text-white transition-all flex-shrink-0 ${
-                input.trim() ? 'bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-500/30' : 'bg-gray-800 text-gray-500'
+                input.trim() ? 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/30' : 'bg-gray-800 text-gray-500'
               }`}
             >
               <SendIcon size={20} />
@@ -1228,4 +1468,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                          }
+                            }
