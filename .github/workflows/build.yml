@@ -19,15 +19,17 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      - name: Смотрим, что внутри сборки
+      - name: Диагностика ключей
         run: |
-          echo "=== ФАЙЛЫ В dist ==="
-          ls -laR dist | head -60
-          echo "=== СОДЕРЖИМОЕ index.html ==="
-          cat dist/index.html
+          echo "=== Какие переменные читает код ==="
+          grep -rho "import\.meta\.env\.[A-Za-z_]*" src | sort -u
+          echo "=== Адрес проекта попал в сборку? ==="
+          grep -rl "rfyoppahitaowytolykx" dist/assets || echo "НЕТ: адрес не вшился"
+          echo "=== Ключ попал в сборку? ==="
+          grep -rl "sb_publishable" dist/assets || echo "НЕТ: ключ не вшился"
       - name: Показ ошибок на экране
         run: |
-          node -e 'const fs=require("fs");let h=fs.readFileSync("dist/index.html","utf8");const s="<script>window.addEventListener(\"error\",function(e){var t=(e.target&&e.target.tagName)?(e.target.tagName+\" \"+(e.target.src||e.target.href||\"\")):\"\";var p=document.createElement(\"pre\");p.style.cssText=\"padding:16px;white-space:pre-wrap;word-break:break-all;font-size:12px;color:#c00\";p.textContent=t?(\"НЕ ЗАГРУЗИЛСЯ ФАЙЛ: \"+t):(\"ОШИБКА: \"+(e.error&&e.error.stack||e.message));document.body.appendChild(p);},true);window.addEventListener(\"unhandledrejection\",function(e){var p=document.createElement(\"pre\");p.style.cssText=\"padding:16px;color:#c00;white-space:pre-wrap\";p.textContent=\"ОШИБКА: \"+e.reason;document.body.appendChild(p);});</script>";fs.writeFileSync("dist/index.html",h.replace("</head>",s+"</head>"))'
+          node -e 'const fs=require("fs");let h=fs.readFileSync("dist/index.html","utf8");const s="<script>function sh(t){var p=document.createElement(\"pre\");p.style.cssText=\"padding:12px;white-space:pre-wrap;word-break:break-all;font-size:12px;color:#c00\";p.textContent=t;document.body.appendChild(p);}window.addEventListener(\"error\",function(e){sh(\"НЕ ЗАГРУЗИЛСЯ: \"+((e.target&&e.target.src)||e.message));},true);window.addEventListener(\"unhandledrejection\",function(e){sh(\"ОШИБКА: \"+e.reason);});fetch(\"https://rfyoppahitaowytolykx.supabase.co/auth/v1/health\",{headers:{apikey:\"sb_publishable_9PkdfGVN7URBny2VCvO7hA_J3x-9O8X\"}}).then(function(r){sh(\"СВЯЗЬ С SUPABASE: OK, статус \"+r.status)}).catch(function(e){sh(\"СВЯЗЬ С SUPABASE: СБОЙ \"+e)});</script>";fs.writeFileSync("dist/index.html",h.replace("</head>",s+"</head>"))'
       - run: rm -f capacitor.config.ts
       - run: echo '{"appId":"com.fluxgrams.app","appName":"Fluxgrams","webDir":"dist"}' > capacitor.config.json
       - run: npm install @capacitor/core @capacitor/cli @capacitor/android
